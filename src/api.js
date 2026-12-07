@@ -1,11 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
-const url=import.meta.env.VITE_SUPABASE_URL;
-const key=import.meta.env.VITE_SUPABASE_ANON_KEY;
+import { config } from './config.js';
+const url=config.supabaseUrl?.trim();
+const key=config.supabaseAnonKey?.trim();
 export const configured=Boolean(url && key);
-export const db=configured?createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}):null;
+// Le CDN n'est chargé qu'en mode connecté : la démo fonctionne sans réseau externe.
+const supabaseModule=configured ? await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm') : null;
+export const db=configured?supabaseModule.createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}):null;
 const unwrap=({data,error})=>{if(error)throw error;return data;};
 export async function getSession(){return (await db.auth.getSession()).data.session;}
-export async function signIn(email){return unwrap(await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin+import.meta.env.BASE_URL}}));}
+export async function signIn(email){return unwrap(await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin+window.location.pathname}}));}
 export async function signOut(){return unwrap(await db.auth.signOut());}
 export async function joinContest(contestId,code,nickname){return unwrap(await db.rpc('join_contest',{p_contest_id:contestId,p_code:code,p_nickname:nickname}));}
 export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at').order('created_at',{ascending:false}));}

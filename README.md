@@ -1,94 +1,76 @@
-# 📸 Chasse Photo — Starter
+# 📸 ChassePhoto — Version sans Vite
 
-Application Web responsive pour un concours photo entre amis. **Code de départ** prêt à commiter dans Git : sujets, soumissions, votes, scores, authentification et stockage privé.
+Application Web HTML/CSS/JavaScript pour une chasse photo entre amis. **Aucune compilation, aucun npm, aucun serveur Node.js requis.** Compatible avec une publication directe sur GitHub Pages.
 
-## Ce qui fonctionne
+## Démarrage rapide sur GitHub Pages
 
-- Mode démo **sans configuration** pour explorer l'interface et simuler l'envoi de photos / votes (données perdues au rechargement).
-- Mode connecté via Supabase Auth (lien par email), invitations, concours, sujets et galerie.
-- Un sujet rapporte ses points de trouvaille **une seule fois par joueur**, même avec plusieurs photos.
-- Une étoile par votant et sujet ; possibilité de modifier ou retirer le vote ; pas de vote pour soi.
-- Bonus **+2** pour la photo la plus votée d'un sujet si au moins **2 joueurs différents** ont soumis une photo, si elle obtient au moins un vote et s'il n'y a **pas d'égalité**.
-- Photos compressées côté navigateur (WebP, dimension max 1800px), stockées dans un bucket privé.
-- Interface mobile et déploiement GitHub Pages par GitHub Actions.
+1. Remplace les fichiers du dépôt par **le contenu** de ce dossier (pas le dossier lui-même). Conserve `index.html` à la racine.
+2. Dans GitHub, ouvre **Settings → Pages**.
+3. Choisis **Source : Deploy from a branch**, puis **main** et **/(root)**.
+4. Le site sera accessible à `https://ArthurNowa.github.io/ChassePhoto/`.
+5. Laisse `src/config.js` vide pour explorer le **mode démo** sans compte ni base de données.
 
-## Pré-requis
+**Important :** supprime l'ancien fichier `.github/workflows/deploy.yml` s'il existe encore sur le dépôt. Cette archive n'en contient pas. Sinon, l'ancien workflow pourrait entrer en conflit avec le déploiement par branche.
 
-Node.js 20.19+ ou 22.12+, npm, compte Supabase, dépôt GitHub.
+## Test en local
 
-## Installation en local
+Dans le dossier contenant `index.html` :
 
 ```bash
-npm install
-cp .env.example .env
-npm run dev
+python -m http.server 8000
 ```
 
-Ouvre l'URL affichée. Tant que les clés Supabase ne sont pas présentes, l'application reste en **mode démo**.
+Puis ouvre http://localhost:8000/ . Évite d'ouvrir `index.html` par double-clic (`file://`) : les modules JavaScript peuvent être bloqués.
 
-## Activer Supabase
+## Connexion Supabase (optionnelle)
 
 1. Crée un projet sur https://supabase.com/.
-2. Dans **SQL Editor**, exécute `supabase/migrations/001_initial.sql`.
-3. Dans **Authentication > URL Configuration**, renseigne l'URL locale et l'URL GitHub Pages dans les redirections autorisées. Assure-toi que la connexion email par lien est activée et configure le fournisseur email avant de donner accès à un groupe.
-4. Copie **Project URL** et la clé publique **anon / publishable** dans `.env` : `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`. **Jamais la clé `service_role` ou une clé secrète !**
-5. Dans SQL Editor, adapte et exécute l'exemple `supabase/seed_example.sql`. Le premier résultat te fournit l'UUID du concours. Remplace le code d'invitation fictif avant toute utilisation réelle. Le hash est stocké, pas le code en clair.
-6. Ajoute les sujets par SQL ou via l'outil d'import CSV ci-dessous.
-7. Ouvre l'application, connecte-toi avec ton email, rejoins le concours avec son UUID et son code. Les autres joueurs feront pareil.
-8. Pour devenir administrateur, mets ton rôle à `admin` via SQL Editor après avoir rejoint le concours.
-
-### Import des sujets depuis un CSV
-
-Un petit utilitaire produit des instructions SQL à partir d'un CSV (séparateur `;`, entêtes `category;title;points;description`). Pour l'utiliser :
+2. Exécute `supabase/migrations/001_initial.sql` dans le **SQL Editor**.
+3. Dans `src/config.js`, renseigne **Project URL** et la clé **publique** `anon`/`publishable`. **Ne mets jamais de clé `service_role`, `secret` ou un mot de passe dans le dépôt.**
+4. Configure l'authentification par email et les URL autorisées dans **Authentication → URL Configuration** (inclure l'URL GitHub Pages et l'URL locale si nécessaire).
+5. Adapte et exécute `supabase/seed_example.sql` pour créer un concours et un code d'invitation.
+6. Pour importer tes sujets depuis un CSV séparé par `;`, lance :
 
 ```bash
 python scripts/csv_to_sql.py sujets.csv TON_UUID_CONCOURS > sujets.sql
 ```
 
-Les catégories attendues sont `faune`, `fun`, `souvenirs`. Vérifie le fichier produit avant de l'exécuter dans SQL Editor.
+Puis exécute le fichier `sujets.sql` généré dans SQL Editor. Les catégories acceptées sont `faune`, `fun`, `souvenirs`.
 
-## Mettre en ligne avec GitHub Pages
+La bibliothèque Supabase est chargée depuis jsDelivr **uniquement si les deux valeurs de configuration sont renseignées**. La première ouverture en mode connecté nécessite un accès internet à ce CDN. Les photos sont stockées dans un bucket Supabase privé.
 
-1. Crée un dépôt GitHub et pousse le projet sur la branche `main`.
-2. Dans **Settings > Pages**, sélectionne **GitHub Actions** comme source.
-3. Dans **Settings > Secrets and variables > Actions > Variables**, crée `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (clé publique uniquement).
-4. Le workflow `.github/workflows/deploy.yml` construit et publie automatiquement le site à chaque push.
-5. Ajoute `https://UTILISATEUR.github.io/NOM_DU_DEPOT/` aux URL de redirection Supabase Auth.
-6. Si tu utilises un domaine personnalisé ou un dépôt `UTILISATEUR.github.io`, adapte `VITE_BASE_PATH` dans le workflow à `/`.
+## Structure
 
-La configuration GitHub Pages suit la recommandation officielle de Vite : https://vite.dev/guide/static-deploy.html.
-
-## Organisation du code
-
-```
-src/main.js        Interface, écrans et interactions
-src/style.css      Design responsive
-src/api.js         Supabase, upload et authentification
-src/scoring.js     Calcul pur des scores et bonus
-src/demo.js        Données de démonstration
-supabase/          Schéma SQL, RLS et exemple de concours
-scripts/           Import CSV -> SQL
-.github/workflows/ Déploiement automatique
+```text
+index.html                  Page d'accueil, référence les CSS et modules JS
+favicon.svg                 Icône du site
+.nojekyll                   Permet une publication directe GitHub Pages
+src/main.js                 Affichage et interactions
+src/style.css               Styles et responsive
+src/config.js               URL et clé publique Supabase (vides par défaut)
+src/api.js                  Authentification, requêtes et stockage Supabase
+src/scoring.js              Calcul des points et bonus
+src/demo.js                 Données fictives de démonstration
+supabase/migrations/        Structure SQL et règles RLS
+supabase/seed_example.sql   Exemple de création de concours
+scripts/                    Import CSV vers SQL
 ```
 
-## Règles importantes et limites de cette V0.1
+## Fonctionnement / limitations actuelles
 
-- Les **trouvailles sont acceptées provisoirement** lors de l'envoi. La vérification du contenu des photos reste humaine. Un admin peut rejeter une soumission dans Supabase (status=`rejected`), mais l'interface de modération n'est pas encore créée.
-- Le **Hall of Fame** (+5/+5), les votes « plus drôle » distincts, la gestion graphique des éditions et des sujets, l'export des albums et les notifications ne sont **pas encore implémentés**.
-- Les scores des bonus sont calculés dans le navigateur à partir des votes et peuvent évoluer en direct. Pour figer un palmarès après la clôture, prévoir une table de résultats officielle et un départage des égalités.
-- **Les uploads retirent les métadonnées EXIF** via réencodage canvas ; la date réelle de prise de vue n'est pas vérifiée automatiquement. Éviter de se reposer sur le nom ou la date de fichier pour vérifier le règlement.
-- Le stockage est privé, mais **tous les membres d'une édition peuvent voir ses photos**.
-- La fermeture du concours bloque les nouvelles soumissions et les nouveaux votes dans la BDD, pas seulement dans l'interface.
-- Pas de contrôle automatique du nombre de sujets à 20, ni des totaux à 100 points : tu peux changer le contenu via Supabase.
-- Les clés publiques et URL de Supabase sont destinées au navigateur ; c'est la **RLS**, pas la dissimulation de la clé, qui protège les données.
-- Les limites de quota d'un hébergement gratuit et de l'envoi d'emails devront être vérifiées avant un usage réel. Les suppressions de stockage et les insertions SQL ne sont pas atomiques : un nettoyage des fichiers orphelins pourra être ajouté.
-- Ne pas soumettre de photos de personnes sans leur accord ; cadrer dans les règles l'utilisation des photos et leur suppression après le concours.
+- Mode démo sans configuration : photos en mémoire seulement, **perdues au rechargement**.
+- Mode connecté : email (lien magique), dépôt des photos, galerie, vote ⭐, classement.
+- Points de trouvaille : une seule fois par joueur et par sujet, même si plusieurs photos sont envoyées.
+- Bonus **+2** pour la photo la plus votée d'un sujet si au moins **2 joueurs différents** ont soumis, au moins un vote, et pas d'égalité.
+- Un vote ⭐ par personne et par sujet ; pas de vote pour sa propre photo.
+- Les photos sont réencodées en WebP (1800 px max) avant l'envoi.
+- Les points sont provisoires tant que les photos n'ont pas été vérifiées par l'organisateur. Les contenus ne sont **pas reconnus automatiquement**.
+- Hall of Fame, vote « drôle » séparé, administration graphique et archivage ne sont **pas encore développés**.
+- Les règles de sécurité reposent sur les politiques Supabase RLS du fichier SQL ; revalider leur configuration avec de vrais comptes avant utilisation.
+- Ne partage pas de photos de personnes sans leur accord.
 
-## Vérification
+## Migration depuis la version Vite
 
-```bash
-npm run check
-npm run build
-```
+Cette archive est une **conversion de la version initiale**, pas une réécriture fonctionnelle. Les fichiers Vite (`vite.config.js`, `package.json`, `.env.example`, workflow de build) sont retirés. `src/api.js` lit maintenant `src/config.js` et importe Supabase depuis un CDN ; le navigateur charge directement `src/main.js` et `src/style.css`.
 
-> **Validation actuelle :** syntaxe JavaScript et Python contrôlée. La construction `npm run build` devra être vérifiée après `npm install` dans un environnement disposant du registre npm ; elle n’a pas été exécutée dans le conteneur de génération.
+Pour remplacer ton dépôt existant, supprime aussi les anciens fichiers obsolètes côté GitHub (un simple upload de l'archive extraite n'efface pas les anciens fichiers).
