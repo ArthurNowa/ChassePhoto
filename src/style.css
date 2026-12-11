@@ -40,3 +40,8 @@
 .selected-category-heading h4{font:700 22px Outfit,sans-serif;margin:0}
 .selected-category-heading span{color:#9cbbd6;font-size:13px}
 @media(max-width:600px){.sortable-row{flex-direction:row;align-items:center;flex-wrap:wrap}.sortable-row .line-actions{width:100%;padding-left:45px;justify-content:flex-start}.emoji-popover{left:-8px}}
+
+/* Séparation des écrans Contenu / Administration */
+.subject-form-section{border-top:1px solid #38506b;margin-top:24px;padding-top:20px}
+.subject-form-section h4{font:700 17px Outfit,sans-serif;margin:0 0 15px}
+.subject-form-section .admin-form{margin-bottom:0}
