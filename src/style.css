@@ -45,3 +45,14 @@
 .subject-form-section{border-top:1px solid #38506b;margin-top:24px;padding-top:20px}
 .subject-form-section h4{font:700 17px Outfit,sans-serif;margin:0 0 15px}
 .subject-form-section .admin-form{margin-bottom:0}
+
+/* Résumé des points potentiels dans Contenu */
+.category-total-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .85rem 1rem; margin: 1rem 0 .75rem; background: var(--surface, #17243b); border: 1px solid var(--border, #334259); border-radius: .75rem; }
+.category-total-summary span { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Renommage direct des catégories dans la liste */
+.category-inline-rename{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.category-inline-rename input{flex:1;min-width:145px;width:100%;max-width:330px;background:#102036;color:#f0f4fc;border:1px solid #78b7e5;border-radius:9px;padding:10px;font:inherit}
+.inline-rename-actions{display:flex;gap:6px;flex-wrap:wrap}
+.inline-rename-actions button{padding:9px 11px}
+@media(max-width:600px){.category-inline-rename{flex-basis:calc(100% - 115px)}.category-inline-rename input{min-width:120px}.inline-rename-actions{width:100%}}
