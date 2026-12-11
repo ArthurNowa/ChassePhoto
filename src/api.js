@@ -15,6 +15,9 @@ export async function loadContests(){return unwrap(await db.from('contests').sel
 export async function createContest(name,nickname,password){return unwrap(await db.rpc('create_contest',{p_name:name,p_nickname:nickname,p_password:password}));}
 export async function joinByCode(code,password,nickname){return unwrap(await db.rpc('join_contest_by_code',{p_join_code:code,p_password:password,p_nickname:nickname}));}
 export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code').single());}
+export async function createCategory(item){return unwrap(await db.from('categories').insert(item).select().single());}
+export async function updateCategory(contestId,slug,changes){return unwrap(await db.from('categories').update(changes).eq('contest_id',contestId).eq('slug',slug).select().single());}
+export async function deleteCategory(contestId,slug){return unwrap(await db.from('categories').delete().eq('contest_id',contestId).eq('slug',slug));}
 export async function importSubjects(subjects){return unwrap(await db.from('subjects').insert(subjects).select());}
 export async function createSubject(subject){return unwrap(await db.from('subjects').insert(subject).select().single());}
 export async function updateSubject(id,changes){return unwrap(await db.from('subjects').update(changes).eq('id',id).select().single());}
@@ -26,13 +29,14 @@ export async function rotateContestCode(contestId){return unwrap(await db.rpc('a
 export async function removeMemberPhotos(paths){if(!paths.length)return;return unwrap(await db.storage.from('contest-photos').remove(paths));}
 
 export async function loadContest(contestId){
-  const [subjects,members,submissions,votes]=await Promise.all([
+  const [categories,subjects,members,submissions,votes]=await Promise.all([
+     db.from('categories').select('contest_id,slug,name,emoji,sort_order').eq('contest_id',contestId).order('sort_order').order('name'),
     db.from('subjects').select('id,contest_id,category,title,points,description,sort_order').eq('contest_id',contestId).order('sort_order'),
     db.from('memberships').select('user_id,nickname,role').eq('contest_id',contestId),
     db.from('submissions').select('id,contest_id,subject_id,user_id,storage_path,status,created_at').eq('contest_id',contestId).order('created_at',{ascending:false}),
     db.from('votes').select('id,contest_id,subject_id,submission_id,voter_id').eq('contest_id',contestId)
   ]);
-  return {subjects:unwrap(subjects),members:unwrap(members),submissions:unwrap(submissions),votes:unwrap(votes)};
+  return {categories:unwrap(categories),subjects:unwrap(subjects),members:unwrap(members),submissions:unwrap(submissions),votes:unwrap(votes)};
 }
 export async function uploadPhoto({contestId,subjectId,userId,file}){
   const optimized=await resizeImage(file);
