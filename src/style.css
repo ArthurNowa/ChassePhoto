@@ -115,3 +115,26 @@
 .subject-inline-editor .inline-rename-actions{display:flex;gap:7px;flex-wrap:wrap}
 .subject-admin-row .subject-description{overflow-wrap:anywhere;white-space:pre-wrap}
 @media(max-width:600px){.subject-admin-row .subject-actions{padding-left:0;width:100%}.subject-admin-row .subject-actions button{padding:8px 10px}.subject-inline-editor{flex-basis:calc(100% - 65px)}}
+
+/* Validation des photos : filtres, statuts et actions */
+.hunt-status{display:inline-flex;align-items:center;gap:5px;font-weight:800;white-space:normal;line-height:1.35}
+.status-missing{color:#90c7ef}
+.status-awaiting{color:#f1c84e}
+.status-accepted{color:#74d7b3}
+.status-rejected{color:#ff898d}
+.review-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:17px;margin:22px 0;border:1px solid #354d67;border-radius:14px;background:#17283f}
+.review-filters label{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:800;color:#b9cede;min-width:0}
+.review-filters select{width:100%;min-width:0;background:#102036;color:#f0f4fc;border:1px solid #4d6581;border-radius:9px;padding:11px;font:inherit}
+.review-list{display:grid;gap:14px}
+.review-card{display:grid;grid-template-columns:minmax(170px,280px) minmax(0,1fr);gap:18px;border:1px solid #38516d;background:#17283f;border-radius:15px;padding:14px;align-items:start}
+.review-photo{aspect-ratio:4/3;background:#102036;border-radius:10px;overflow:hidden}
+.review-photo img{width:100%;height:100%;object-fit:contain;display:block}
+.review-info{display:grid;gap:10px;font-size:13px;min-width:0}
+.review-info h3{margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:700 19px Outfit,sans-serif}
+.review-info p{margin:0}
+.review-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:8px}
+.review-actions button{border:1px solid transparent;border-radius:10px;padding:10px 13px;font-weight:800}
+.review-approve{background:#1b5b46;color:#d0ffdf;border-color:#3a9673!important}
+.review-reject{background:#682d35;color:#ffe0e4;border-color:#ae5d66!important}
+.ownitem>span{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){.review-filters{grid-template-columns:1fr}.review-card{grid-template-columns:1fr}.review-photo{max-height:350px}.review-photo img{object-fit:contain}}

@@ -1,9 +1,9 @@
-import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects} from './api.js';
+import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission} from './api.js';
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
 const app=document.querySelector('#app');
-const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null};
+const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest'};
 // Palette propre à chaque partie ; les valeurs sont des couleurs CSS hexadécimales.
 const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:'#F49A44',5:'#E76665'});
 const pointColors=()=>({...DEFAULT_POINT_COLORS,...(state.contest?.score_colors||{})});
@@ -22,6 +22,23 @@ const categoryLabel=slug=>categoryInfo(slug)?.name||slug;
 const categoryEmoji=slug=>categoryInfo(slug)?.emoji||'📷';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ownFound=()=>new Set(state.submissions.filter(s=>s.user_id===state.userId&&s.status==='accepted').map(s=>s.subject_id));
+const ownSubjectStatus=(id)=>{
+ const own=state.submissions.filter(s=>s.user_id===state.userId&&s.subject_id===id);
+ if(own.some(s=>s.status==='accepted'))return 'accepted';
+ if(own.some(s=>s.status==='pending'))return 'pending';
+ if(own.some(s=>s.status==='rejected'))return 'rejected';
+ return 'missing';
+};
+const SUBMISSION_STATES={
+ missing:{icon:'☐',label:'À trouver',css:'status-missing'},
+ pending:{icon:'⌛',label:'En attente de validation',css:'status-awaiting'},
+ accepted:{icon:'☑',label:'Trouvé',css:'status-accepted'},
+ rejected:{icon:'✕',label:'Refusé',css:'status-rejected'}
+};
+function statusBadge(status){const item=SUBMISSION_STATES[status]||SUBMISSION_STATES.missing;
+ return `<span class="hunt-status ${item.css}"><span aria-hidden="true">${item.icon}</span> ${item.label}</span>`;
+}
+
 const subjectsFor=()=>{
  const found=ownFound();
  const mode=state.pointsMode;
@@ -53,19 +70,19 @@ const subjectsFor=()=>{
 const you=()=>state.members.find(m=>m.user_id===state.userId);
 const isAdmin=()=>you()?.role==='admin';
 function notify(msg,error=false){const el=document.createElement('div');el.className=`toast ${error?'bad':''}`;el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4000);}
-function icon(name){return ({hunt:'◎',gallery:'▦',rank:'♛',account:'◉',admin:'⚙',content:'▤'})[name]||'•';}
+function icon(name){return ({hunt:'◎',gallery:'▦',rank:'♛',account:'◉',admin:'⚙',content:'▤',review:'☑'})[name]||'•';}
 function mainTemplate(content){
  const scores=calculateScores(state),me=scores.find(p=>p.user_id===state.userId);const max=state.subjects.reduce((n,s)=>n+s.points,0);
  const found=ownFound();
  app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>${esc(state.contest.name)}</strong></div></div><div class="right"><span class="pill ${state.demo?'':'live'}">${state.demo?'MODE DÉMO':'EN LIGNE'}</span><button class="small-icon" id="reload" title="Actualiser">↻</button></div></header>
  <section class="hero"><div><div class="eyebrow">MON TABLEAU DE BORD</div><h1>À toi de jouer <span>✦</span></h1><p>Ouvre l'œil, capture tes trouvailles et grimpe dans le classement.</p></div><div class="hero-score"><span>MON SCORE</span><strong>${me?.score??0} <small>/ ${max}</small></strong><div>${found.size} / ${state.subjects.length} sujets trouvés</div></div></section>
- <nav class="tabs">${[['hunt','La chasse'],['gallery','Galerie'],['rank','Classement'],...(isAdmin()?[['content','Contenu'],['admin','Administration']]:[]),['account','Mon compte']].map(([t,l])=>`<button data-tab="${t}" class="${state.tab===t?'active':''}"><span>${icon(t)}</span> ${l}</button>`).join('')}</nav>
+ <nav class="tabs">${[['hunt','La chasse'],['gallery','Galerie'],['rank','Classement'],...(isAdmin()?[['content','Contenu'],['review','Validation des photos'],['admin','Administration']]:[]),['account','Mon compte']].map(([t,l])=>`<button data-tab="${t}" class="${state.tab===t?'active':''}"><span>${icon(t)}</span> ${l}</button>`).join('')}</nav>
  <main>${content}</main><footer>Chasse Photo · Projet personnel • ${state.demo?'Données fictives, enregistrées uniquement pour la démo':'Photos réservées aux membres du concours'}</footer></div>`;
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.detail=null;render();});app.querySelector('#reload').onclick=refresh;
 }
 function render(){if(!state.session&&!state.demo){renderLogin();return;}
  if(!state.contest && !state.demo){renderLobby();return;}
- if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if((state.tab==='admin'||state.tab==='content')&&isAdmin())renderAdmin();else renderAccount();}
+ if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if(state.tab==='review'&&isAdmin())renderPhotoReview();else if((state.tab==='admin'||state.tab==='content')&&isAdmin())renderAdmin();else renderAccount();}
 function renderHunt(){
  const found=ownFound(),display=subjectsFor();
  const sortedCategories=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
@@ -75,7 +92,7 @@ function renderHunt(){
   <td><button type="button" class="hunt-subject-link" data-subject="${esc(s.id)}">${esc(s.title)}</button>${s.description?`<span class="hunt-description" title="${esc(s.description)}">${esc(s.description)}</span>`:''}</td>
   ${grouped?'':`<td class="hunt-cat-name">${esc(categoryEmoji(s.category))} ${esc(categoryLabel(s.category))}</td>`}
   <td class="hunt-pts">${pointBadge(s.points)}</td>
-  <td><span class="hunt-status ${found.has(s.id)?'complete':'pending'}">${found.has(s.id)?'✓ Trouvé':'À trouver'}</span></td>
+  <td>${statusBadge(ownSubjectStatus(s.id))}</td>
   <td><button type="button" class="hunt-add" data-subject="${esc(s.id)}" aria-label="${found.has(s.id)?'Ajouter un autre cliché pour':'Ajouter une photo de'} ${esc(s.title)}">📷 <span>${found.has(s.id)?'Photo':'Ajouter'}</span></button></td>
  </tr>`;
  const table=(items)=>`<div class="hunt-table-wrap"><table class="hunt-table"><thead><tr><th>Sujet</th>${grouped?'':'<th>Catégorie</th>'}<th>Points</th><th>Statut</th><th class="hunt-action-title">Photo</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`;
@@ -131,16 +148,16 @@ function photoUploadBlockReason(){
 }
 function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);if(!subject)return '';
  const own=state.submissions.filter(s=>s.subject_id===subject.id&&s.user_id===state.userId);
- return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${pointBadge(subject.points)}</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${own.length?'✓ Sujet déjà trouvé. Les nouvelles photos ne donnent pas de points supplémentaires.':'Ta première photo valide déclenchera les points de trouvaille.'}</div>
+ return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${pointBadge(subject.points)}</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${ownSubjectStatus(subject.id)==='accepted'?'✓ Sujet trouvé et points crédités. Les photos supplémentaires ne donnent pas de points de trouvaille en plus.':'Les points sont crédités uniquement après validation par un administrateur.'}</div>
  ${photoUploadBlockReason()?`<p class="note" role="status">⚠️ ${esc(photoUploadBlockReason())}</p>`:''}
  <label for="photo" class="uploadlabel">📸 Choisir une photo</label><input id="photo" type="file" accept="image/*" ${photoUploadBlockReason()?'disabled':''}/><button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
- <div class="subhead">Mes photos (${own.length})</div>${own.map(s=>`<div class="ownitem"><span>Photo du ${new Date(s.created_at).toLocaleDateString('fr-FR')}</span><button data-delete="${s.id}" class="ghost">Supprimer</button></div>`).join('')||'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
+ <div class="subhead">Mes photos (${own.length})</div>${own.map(s=>`<div class="ownitem"><span>Photo du ${new Date(s.created_at).toLocaleDateString('fr-FR')} · ${statusBadge(s.status)}</span><button data-delete="${s.id}" class="ghost">Supprimer</button></div>`).join('')||'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
 function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)return;app.querySelector('#close').onclick=()=>{state.detail=null;render();};dialog.onclick=e=>{if(e.target===dialog){state.detail=null;render();}};
  const file=app.querySelector('#photo'),send=app.querySelector('#submitPhoto');file.onchange=()=>send.disabled=!file.files.length||Boolean(photoUploadBlockReason());
  send.onclick=async()=>{if(!file.files.length)return;const blocked=photoUploadBlockReason();if(blocked){notify(blocked,true);return;}if(state.busy)return;state.busy=true;send.disabled=true;send.textContent='Envoi...';
- try{if(!state.demo){const {data:sessionInfo}=await db.auth.getUser();if(!sessionInfo?.user||sessionInfo.user.id!==state.userId)throw Error('Session expirée ou compte différent : déconnecte-toi puis reconnecte-toi.');}if(state.demo){const s={id:crypto.randomUUID(),user_id:state.userId,subject_id:state.detail,status:'accepted',created_at:new Date().toISOString(),image_url:URL.createObjectURL(file.files[0])};state.submissions.unshift(s);}
+ try{if(!state.demo){const {data:sessionInfo}=await db.auth.getUser();if(!sessionInfo?.user||sessionInfo.user.id!==state.userId)throw Error('Session expirée ou compte différent : déconnecte-toi puis reconnecte-toi.');}if(state.demo){const s={id:crypto.randomUUID(),user_id:state.userId,subject_id:state.detail,status:'pending',created_at:new Date().toISOString(),image_url:URL.createObjectURL(file.files[0])};state.submissions.unshift(s);}
  else{await uploadPhoto({contestId:state.contest.id,subjectId:state.detail,userId:state.userId,file:file.files[0]});await fetchData();}
- notify('Photo ajoutée !');state.detail=null;render();}catch(e){notify(e.message,true);send.disabled=!file.files.length||Boolean(photoUploadBlockReason());send.textContent='Réessayer';}finally{state.busy=false;}};
+ notify('Photo envoyée : elle attend la validation d’un administrateur.');state.detail=null;render();}catch(e){notify(e.message,true);send.disabled=!file.files.length||Boolean(photoUploadBlockReason());send.textContent='Réessayer';}finally{state.busy=false;}};
  app.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer cette photo ? Les votes associés disparaîtront.'))return;
  try{const item=state.submissions.find(s=>s.id===b.dataset.delete);if(state.demo){state.submissions=state.submissions.filter(s=>s.id!==item.id);state.votes=state.votes.filter(v=>v.submission_id!==item.id);if(item.image_url?.startsWith('blob:'))URL.revokeObjectURL(item.image_url);}
  else{await removeSubmission(item);await fetchData();}notify('Photo supprimée.');render();}catch(e){notify(e.message,true);}});}
@@ -148,15 +165,61 @@ function galleryCard(s){const member=state.members.find(m=>m.user_id===s.user_id
  const selected=myVote?.submission_id===s.id, own=s.user_id===state.userId;
  return `<div class="photo-card"><div class="photo-box">${state.images[s.id]||s.image_url?`<img loading="lazy" src="${esc(state.images[s.id]||s.image_url)}" alt="Photo participante"/>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" ${own?'disabled title="Pas de vote sur sa propre photo"':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;}
 function renderGallery(){const grouped=state.subjects.map(subject=>({...subject,photos:state.submissions.filter(s=>s.subject_id===subject.id&&s.status==='accepted')})).filter(x=>x.photos.length);
- mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Une étoile par personne et par sujet. Pas de vote sur sa propre photo.</p></div><span class="count">${state.submissions.length} photos</span></div><div class="gallery-groups">${grouped.map(group=>`<section class="gallery-group"><div class="group-head"><h3>${esc(group.title)} ${pointBadge(group.points)}</h3><span>${group.photos.length} photo${group.photos.length>1?'s':''} · ${new Set(group.photos.map(p=>p.user_id)).size} joueur(s)</span></div><div class="photo-grid">${group.photos.map(galleryCard).join('')}</div></section>`).join('')||'<div class="empty">Aucune photo pour le moment. Lance la chasse !</div>'}</div>`);
+ mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Une étoile par personne et par sujet. Pas de vote sur sa propre photo.</p></div><span class="count">${grouped.reduce((n,g)=>n+g.photos.length,0)} photos validées</span></div><div class="gallery-groups">${grouped.map(group=>`<section class="gallery-group"><div class="group-head"><h3>${esc(group.title)} ${pointBadge(group.points)}</h3><span>${group.photos.length} photo${group.photos.length>1?'s':''} · ${new Set(group.photos.map(p=>p.user_id)).size} joueur(s)</span></div><div class="photo-grid">${group.photos.map(galleryCard).join('')}</div></section>`).join('')||'<div class="empty">Aucune photo pour le moment. Lance la chasse !</div>'}</div>`);
  app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{const sub=state.submissions.find(s=>s.id===b.dataset.vote);const old=state.votes.find(v=>v.subject_id===sub.subject_id&&v.voter_id===state.userId);try{
  if(state.demo){state.votes=state.votes.filter(v=>!(v.subject_id===sub.subject_id&&v.voter_id===state.userId));if(old?.submission_id!==sub.id)state.votes.push({id:crypto.randomUUID(),contest_id:'demo',subject_id:sub.subject_id,submission_id:sub.id,voter_id:state.userId});}
  else{if(old?.submission_id===sub.id)await removeVote({contestId:state.contest.id,subjectId:sub.subject_id,userId:state.userId});else await votePhoto({contestId:state.contest.id,subjectId:sub.subject_id,submissionId:sub.id,userId:state.userId});await fetchData();}
  render();}catch(e){notify(e.message,true);}});
  if(!state.demo)hydratePhotos();}
-async function hydratePhotos(){const toLoad=state.submissions.filter(s=>s.storage_path&&!state.images[s.id]);if(!toLoad.length)return;await Promise.all(toLoad.map(async s=>{try{state.images[s.id]=await signedPhoto(s.storage_path);}catch{}}));if(state.tab==='gallery')app.querySelectorAll('.photo-card').forEach(()=>{}),renderGalleryIfReady();}
+async function hydratePhotos(){const toLoad=state.submissions.filter(s=>s.storage_path&&!state.images[s.id]);if(!toLoad.length)return;await Promise.all(toLoad.map(async s=>{try{state.images[s.id]=await signedPhoto(s.storage_path);}catch{}}));if(state.tab==='gallery'||state.tab==='review')renderGalleryIfReady();}
 let hydration=false;
-function renderGalleryIfReady(){if(hydration)return;hydration=true;setTimeout(()=>{hydration=false;if(state.tab==='gallery')renderGallery();},0);}
+function renderGalleryIfReady(){if(hydration)return;hydration=true;setTimeout(()=>{hydration=false;if(state.tab==='gallery')renderGallery();else if(state.tab==='review')renderPhotoReview();},0);}
+function renderPhotoReview(){
+ if(!isAdmin()){state.tab='hunt';render();return;}
+ const matching=state.submissions.filter(s=>s.status===state.reviewStatus && (state.reviewPlayer==='all'||s.user_id===state.reviewPlayer))
+  .sort((a,b)=>{const d=new Date(a.created_at)-new Date(b.created_at);return (state.reviewSort==='oldest'?d:-d)||a.id.localeCompare(b.id);});
+ const countPending=state.submissions.filter(s=>s.status==='pending').length;
+ const options=[['pending','⌛ En attente de validation'],['accepted','☑ Trouvé'],['rejected','✕ Refusé']];
+ const rows=matching.map(s=>{
+  const subject=state.subjects.find(x=>x.id===s.subject_id);
+  const player=state.members.find(m=>m.user_id===s.user_id);
+  const pic=state.images[s.id]||s.image_url;
+  return `<article class="review-card" data-review-id="${esc(s.id)}">
+   <div class="review-photo">${pic?`<img src="${esc(pic)}" loading="lazy" alt="Photo proposée pour ${esc(subject?.title||'un sujet')}"/>`:'<div class="placeholder-photo">📷<small>Chargement de la photo…</small></div>'}</div>
+   <div class="review-info"><h3>${esc(subject?.title||'Sujet supprimé')} ${subject?pointBadge(subject.points):''}</h3>
+    <div><strong>Joueur :</strong> ${esc(player?.nickname||'Participant')}</div>
+    <div><strong>Envoyée :</strong> ${new Date(s.created_at).toLocaleString('fr-FR')}</div>
+    <div>${statusBadge(s.status)}</div>
+    ${subject?.description?`<p class="muted"><strong>Critères :</strong> ${esc(subject.description)}</p>`:''}
+    <div class="review-actions">
+     <button type="button" class="review-approve" data-review-action="accepted" data-review-id="${esc(s.id)}" ${s.status==='accepted'?'disabled':''} title="Valider cette photo">👍 Valider</button>
+     <button type="button" class="review-reject" data-review-action="rejected" data-review-id="${esc(s.id)}" ${s.status==='rejected'?'disabled':''} title="Refuser cette photo">👎 Refuser</button>
+     ${s.status!=='pending'?`<button type="button" class="ghost" data-review-action="pending" data-review-id="${esc(s.id)}">↶ Remettre en attente</button>`:''}
+    </div>
+   </div>
+  </article>`;
+ }).join('');
+ mainTemplate(`<div class="sectionhead"><div><h2>Validation des photos</h2><p>Vérifie les propositions avant de leur attribuer les points et de les publier dans la galerie.</p></div><span class="count">${countPending} en attente</span></div>
+ <section class="review-filters" aria-label="Filtres de validation">
+ <label>Statut<select id="reviewStatus">${options.map(([value,label])=>`<option value="${value}" ${state.reviewStatus===value?'selected':''}>${label}</option>`).join('')}</select></label>
+ <label>Joueur<select id="reviewPlayer"><option value="all">Tous les joueurs</option>${[...state.members].sort((a,b)=>a.nickname.localeCompare(b.nickname,'fr')).map(m=>`<option value="${esc(m.user_id)}" ${state.reviewPlayer===m.user_id?'selected':''}>${esc(m.nickname)}</option>`).join('')}</select></label>
+ <label>Date de publication<select id="reviewSort"><option value="oldest" ${state.reviewSort==='oldest'?'selected':''}>Plus anciennes d’abord</option><option value="newest" ${state.reviewSort==='newest'?'selected':''}>Plus récentes d’abord</option></select></label>
+ </section><div class="review-list">${rows||'<div class="empty">Aucune photo ne correspond à ces filtres.</div>'}</div>`);
+ for(const field of ['reviewStatus','reviewPlayer','reviewSort'])app.querySelector('#'+field).onchange=e=>{state[field]=e.target.value;render();};
+ app.querySelectorAll('[data-review-action]').forEach(button=>button.onclick=async()=>{
+  if(state.busy)return;
+  const item=state.submissions.find(s=>s.id===button.dataset.reviewId);if(!item)return;
+  const target=button.dataset.reviewAction;
+  if(item.status==='accepted' && target!=='accepted' && !confirm('Retirer la validation ? Cette photo quittera la galerie, ses votes seront supprimés et ses points pourront être recalculés.'))return;
+  try{
+   state.busy=true;button.disabled=true;
+   if(state.demo){item.status=target;if(target!=='accepted')state.votes=state.votes.filter(v=>v.submission_id!==item.id);}
+   else{await reviewSubmission(state.contest.id,item.id,target);await fetchData();}
+   render();notify(target==='accepted'?'Photo validée et points actualisés.':target==='rejected'?'Photo refusée.':'Photo remise en attente.');
+  }catch(e){button.disabled=false;notify('Validation impossible : '+e.message,true);}finally{state.busy=false;}
+ });
+ if(!state.demo)hydratePhotos();
+}
 function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+2 en cas de victoire sans égalité et avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div><div class="note">Le bonus Hall of Fame (+5 / +5) et l'arbitrage manuel sont prévus pour une prochaine étape. Les égalités de votes ne donnent pas automatiquement de bonus.</div>`);}
 function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{state.contest=null;render();});}
 function renderAdmin(){

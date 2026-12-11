@@ -85,3 +85,8 @@ async function resizeImage(file){
     return blob;
   }finally{bitmap.close();}
 }
+
+// Vérification de photo via RPC SECURITY DEFINER, réservée aux admins de la partie.
+export async function reviewSubmission(contestId,submissionId,status){
+  return unwrap(await db.rpc('admin_review_submission',{p_contest_id:contestId,p_submission_id:submissionId,p_status:status}));
+}
