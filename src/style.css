@@ -105,3 +105,13 @@
 .point-color-setting input[type=color]{height:38px;width:62px;padding:3px;border:1px solid #58738e;border-radius:8px;background:#1a293e;cursor:pointer;}
 @media(max-width:650px){.point-colors-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:390px){.point-colors-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Édition des champs de sujet directement dans la ligne d'administration */
+.subject-admin-row .subject-actions{align-items:center}
+.subject-inline-editor{display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:1;min-width:190px}
+.subject-inline-editor label{display:flex;flex-direction:column;gap:6px;color:#c5d6e8;font-size:12px;font-weight:700;width:min(100%,440px)}
+.subject-inline-editor input,.subject-inline-editor textarea{width:100%;background:#102036;color:#f0f4fc;border:1px solid #78b7e5;border-radius:9px;padding:10px;font:inherit;font-size:14px}
+.subject-inline-editor textarea{resize:vertical;min-height:80px}
+.subject-inline-editor .inline-rename-actions{display:flex;gap:7px;flex-wrap:wrap}
+.subject-admin-row .subject-description{overflow-wrap:anywhere;white-space:pre-wrap}
+@media(max-width:600px){.subject-admin-row .subject-actions{padding-left:0;width:100%}.subject-admin-row .subject-actions button{padding:8px 10px}.subject-inline-editor{flex-basis:calc(100% - 65px)}}

@@ -151,7 +151,7 @@ function renderAdmin(){
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
  const selectedCategory=state.categories.find(x=>x.slug===state.adminSelectedCategory);
  const selectedSubjects=selectedCategory?state.subjects.filter(s=>s.category===selectedCategory.slug):[];
- const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details"><strong>${esc(s.title)}</strong><small>${pointBadge(s.points)} ${s.description?'· '+esc(s.description):''}</small></div><div class="line-actions"><button class="ghost" data-edit-sub="${s.id}">Modifier</button> <button class="ghost danger" data-del-sub="${s.id}">Supprimer</button></div></div>`).join('');
+ const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row subject-admin-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details subject-display"><strong>${esc(s.title)}</strong><small>${pointBadge(s.points)} <span class="subject-description">${s.description?'· '+esc(s.description):'· Aucune description'}</span></small></div><div class="line-actions subject-actions"><button type="button" class="ghost" data-edit-sub-field="title" data-subject-id="${esc(s.id)}">Renommer</button><button type="button" class="ghost" data-edit-sub-field="points" data-subject-id="${esc(s.id)}">Barème</button><button type="button" class="ghost" data-edit-sub-field="description" data-subject-id="${esc(s.id)}">Description</button><button type="button" class="ghost danger" data-del-sub="${esc(s.id)}">Supprimer</button></div></div>`).join('');
  const playerRows=state.members.map(m=>`<div class="admin-line"><div><strong>${esc(m.nickname)}</strong><small>${m.role==='admin'?'Administrateur':'Joueur'} · ${esc(m.user_id.slice(0,8))}</small></div><div>${m.user_id!==state.userId?`<button class="ghost" data-role="${m.user_id}">${m.role==='admin'?'Rétrograder':'Promouvoir admin'}</button> <button class="ghost danger" data-kick="${m.user_id}">Retirer</button>`:'<span class="muted">Toi</span>'}</div></div>`).join('');
  mainTemplate(`<div class="sectionhead"><div><h2>${state.tab==='content'?'Contenu':'Administration'}</h2><p>${state.tab==='content'?'Gère les catégories, les sujets et leurs barèmes.':'Gère les accès, les paramètres, les joueurs et les imports.'}</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
  <section class="admin-panel" data-section="admin"><h3>🔗 Partager la partie</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
@@ -167,7 +167,7 @@ function renderAdmin(){
  <div class="category-total-summary"><strong>🏆 Score potentiel total de la partie</strong><span>${total} point${total!==1?'s':''} · ${state.subjects.length} sujet${state.subjects.length!==1?'s':''}</span></div>
  <div class="admin-list sortable-list" id="categoryList">${state.categories.map(x=>{const subjects=state.subjects.filter(s=>s.category===x.slug);const maxScore=subjects.reduce((sum,s)=>sum+Number(s.points||0),0);return `<div class="admin-line sortable-row ${selectedCategory?.slug===x.slug?'selected-row':''}" data-cat-row="${esc(x.slug)}"><button type="button" class="drag-handle" data-drag-cat aria-label="Déplacer ${esc(x.name)}" title="Glisser pour déplacer">☰</button><div class="emoji-control"><button type="button" class="emoji-trigger row-emoji" data-row-emoji="${esc(x.slug)}" aria-label="Changer l’emoji de ${esc(x.name)}" title="Changer l’emoji">${esc(x.emoji)}</button></div><button type="button" class="category-select row-details" data-select-cat="${esc(x.slug)}"><strong>${esc(x.name)}</strong><small>${subjects.length} sujet${subjects.length!==1?'s':''} · ${maxScore} point${maxScore!==1?'s':''} potentiels</small></button><div class="line-actions"><button class="ghost" data-rename-cat="${esc(x.slug)}">Renommer</button><button class="ghost danger" data-del-cat="${esc(x.slug)}">Supprimer</button></div></div>`;}).join('')||'<p class="muted">Aucune catégorie. Crée la première ci-dessus.</p>'}</div></section>
  <section class="admin-panel" data-section="content" id="subjectsPanel"><h3>📷 Sujets et barèmes</h3>${selectedCategory?`<div class="selected-category-heading"><h4>${esc(selectedCategory.emoji)} ${esc(selectedCategory.name)}</h4><span>${selectedSubjects.length} sujets · ${selectedSubjects.reduce((sum,s)=>sum+s.points,0)} points</span></div>`:'<p class="note">Sélectionne une catégorie ci-dessus pour consulter et gérer ses sujets.</p>'}
- ${selectedCategory?`<p class="muted">Glisse ☰ devant un sujet pour changer son ordre dans cette catégorie.</p><div class="admin-list sortable-list" id="subjectList">${subjectRows||'<p class="muted">Aucun sujet dans cette catégorie.</p>'}</div><div class="subject-form-section"><h4 id="subjectFormTitle">➕ Ajouter un sujet</h4><form id="subjectForm" class="admin-form"><input type="hidden" name="subjectId"/><label>Sujet</label><input name="title" required maxlength="120" placeholder="Ex : Foulque macroule"/><label>Catégorie</label><select name="category" required>${state.categories.map(x=>`<option value="${esc(x.slug)}" ${x.slug===selectedCategory.slug?'selected':''}>${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select><label>Points (de 1 à 5)</label><input type="number" name="points" min="1" max="5" value="1" required/><label>Précisions / critères de validation</label><textarea name="description" rows="2" maxlength="500"></textarea><div class="form-buttons"><button class="primary" id="saveSubject">Ajouter le sujet</button><button type="button" class="ghost" id="resetSubject">Annuler la modification</button></div></form></div>`:''}
+ ${selectedCategory?`<p class="muted">Glisse ☰ devant un sujet pour changer son ordre dans cette catégorie.</p><div class="admin-list sortable-list" id="subjectList">${subjectRows||'<p class="muted">Aucun sujet dans cette catégorie.</p>'}</div><div class="subject-form-section"><h4>➕ Ajouter un sujet</h4><form id="subjectForm" class="admin-form"><label>Sujet</label><input name="title" required maxlength="120" placeholder="Ex : Foulque macroule"/><label>Catégorie</label><select name="category" required>${state.categories.map(x=>`<option value="${esc(x.slug)}" ${x.slug===selectedCategory.slug?'selected':''}>${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select><label>Points (de 1 à 5)</label><input type="number" name="points" min="1" max="5" value="1" required/><label>Précisions / critères de validation</label><textarea name="description" rows="2" maxlength="500"></textarea><div class="form-buttons"><button class="primary" id="saveSubject">Ajouter le sujet</button><button type="reset" class="ghost">Effacer</button></div></form></div>`:''}
  </section>
  <section class="admin-panel" data-section="admin"><h3>📥 Import CSV</h3><p class="muted">Importe des sujets dans des catégories existantes. Format : category;title;points;description</p><div class="admin-form"><label for="csvImport">Fichier CSV</label><input id="csvImport" type="file" accept=".csv,text/csv"/><button id="importCsv" class="ghost" type="button">Importer le fichier CSV</button></div></section>
  <section class="admin-panel" data-section="admin"><h3>👥 Joueurs (${state.members.length})</h3><p class="muted">Promouvoir un joueur lui donne les mêmes droits d'administration sur cette partie. Le retirer supprime ses soumissions et ses votes.</p><div class="admin-list">${playerRows}</div></section>`);
@@ -266,18 +266,80 @@ function renderAdmin(){
  document.querySelectorAll('[data-del-cat]').forEach(b=>b.onclick=async()=>{const x=categoryInfo(b.dataset.delCat);if(!x)return;const count=state.subjects.filter(s=>s.category===x.slug).length;if(count){notify('Déplace ou supprime les '+count+' sujets de cette catégorie avant de la supprimer.',true);return;}if(!confirm('Supprimer la catégorie « '+x.name+' » ?'))return;try{await deleteCategory(c.id,x.slug);await fetchData();if(state.adminSelectedCategory===x.slug)state.adminSelectedCategory=null;render();notify('Catégorie supprimée');}catch(e){notify(e.message,true);}});
  const form=document.querySelector('#subjectForm');
  if(form){
-   document.querySelector('#resetSubject').onclick=()=>{form.reset();form.subjectId.value='';form.category.value=state.adminSelectedCategory;document.querySelector('#saveSubject').textContent='Ajouter le sujet';document.querySelector('#subjectFormTitle').textContent='➕ Ajouter un sujet';};
-   form.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{
-     if(!state.categories.some(cat=>cat.slug===f.category.value))throw Error('Crée d’abord une catégorie.');
-     const values={title:f.title.value.trim(),category:f.category.value,points:Number(f.points.value),description:f.description.value.trim()};
+   form.addEventListener('reset',()=>{setTimeout(()=>{form.elements.namedItem('category').value=state.adminSelectedCategory;},0);});
+   form.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;const save=f.querySelector('#saveSubject');try{
+     if(!state.categories.some(cat=>cat.slug===f.elements.namedItem('category').value))throw Error('Crée d’abord une catégorie.');
+     const values={title:f.elements.namedItem('title').value.trim(),category:f.elements.namedItem('category').value,points:Number(f.elements.namedItem('points').value),description:f.elements.namedItem('description').value.trim()};
+     if(!values.title)throw Error('Le nom du sujet est obligatoire.');
      if(!Number.isInteger(values.points)||values.points<1||values.points>5)throw Error('Le barème doit être un entier de 1 à 5 points.');
-     if(f.subjectId.value)await updateSubject(f.subjectId.value,values);
-     else await createSubject({...values,contest_id:c.id,sort_order:Math.max(-1,...state.subjects.filter(s=>s.category===values.category).map(x=>x.sort_order||0))+1});
-     await fetchData();state.adminSelectedCategory=values.category;render();notify('Sujet enregistré');
-   }catch(e){notify(e.message,true);}};
+     save.disabled=true;
+     await createSubject({...values,contest_id:c.id,sort_order:Math.max(-1,...state.subjects.filter(s=>s.category===values.category).map(x=>x.sort_order||0))+1});
+     await fetchData();state.adminSelectedCategory=values.category;render();notify('Sujet ajouté');
+   }catch(e){save.disabled=false;notify(e.message,true);}};
  }
  document.querySelector('#importCsv').onclick=async()=>{const file=document.querySelector('#csvImport').files[0];if(!file)return notify('Choisis un CSV.',true);try{const input=await file.text();const lines=input.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());const separator=(lines[0].includes(';')?';':',');const parse=line=>{const out=[];let current='',quote=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(quote&&line[i+1]==='"'){current+='"';i++;}else quote=!quote;}else if(ch===separator&&!quote){out.push(current.trim());current='';}else current+=ch;}out.push(current.trim());return out;};const header=parse(lines.shift()).map(x=>x.toLowerCase());const required=['category','title','points'];if(!required.every(x=>header.includes(x)))throw Error('En-têtes attendus : category;title;points;description');const items=lines.map((line,i)=>{const a=parse(line);const get=key=>a[header.indexOf(key)]||'';const rawCategory=get('category').trim(),matchingCategory=state.categories.find(c=>c.slug===rawCategory.toLowerCase()||c.name.toLowerCase()===rawCategory.toLowerCase()),category=matchingCategory?.slug,points=Number(get('points')),title=get('title');if(!matchingCategory||!title||!Number.isInteger(points)||points<1||points>5)throw Error('Ligne '+(i+2)+' invalide');return {contest_id:c.id,category,title,points,description:get('description'),sort_order:state.subjects.length+i};});if(!items.length)throw Error('Aucun sujet trouvé');if(!confirm(`Importer ${items.length} sujets ? Les intitulés déjà présents seront refusés.`))return;await importSubjects(items);await fetchData();render();notify(items.length+' sujets importés');}catch(e){notify(e.message,true);}};
- document.querySelectorAll('[data-edit-sub]').forEach(b=>b.onclick=()=>{const s=state.subjects.find(x=>x.id===b.dataset.editSub);if(!form||!s)return;form.subjectId.value=s.id;form.title.value=s.title;form.category.value=s.category;form.points.value=s.points;form.description.value=s.description||'';document.querySelector('#saveSubject').textContent='Enregistrer les modifications';document.querySelector('#subjectFormTitle').textContent='✏️ Modifier le sujet';form.scrollIntoView({behavior:'smooth'});});
+ // Édition ponctuelle directement dans la ligne : le formulaire du bas ne sert qu'à créer.
+ document.querySelectorAll('[data-edit-sub-field]').forEach(button=>button.onclick=()=>{
+   const fieldName=button.dataset.editSubField;
+   const subject=state.subjects.find(s=>s.id===button.dataset.subjectId);
+   const row=button.closest('[data-sub-row]');
+   const display=row?.querySelector('.subject-display');
+   if(!subject||!display||!['title','points','description'].includes(fieldName))return;
+   document.querySelector('[data-cancel-subject-edit]')?.click();
+   const original=display;
+   const editor=document.createElement('form');
+   editor.className='subject-inline-editor row-details';
+   editor.setAttribute('aria-label',`Modifier ${fieldName==='title'?'le nom':fieldName==='points'?'le barème':'la description'} de ${subject.title}`);
+   const label=document.createElement('label');
+   label.textContent=fieldName==='title'?'Nom du sujet':fieldName==='points'?'Barème (1 à 5 points)':'Description / critères de validation';
+   let field;
+   if(fieldName==='description'){
+     field=document.createElement('textarea');field.rows=3;field.maxLength=500;
+   }else{
+     field=document.createElement('input');field.type=fieldName==='points'?'number':'text';
+     if(fieldName==='points'){field.min='1';field.max='5';field.step='1';}
+     else {field.maxLength=120;field.required=true;}
+   }
+   field.name=fieldName;
+   field.value=String(subject[fieldName]??'');
+   label.append(field);
+   const actions=document.createElement('div');actions.className='inline-rename-actions';
+   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='Enregistrer';
+   const cancel=document.createElement('button');cancel.type='button';cancel.className='ghost';cancel.textContent='Annuler';cancel.dataset.cancelSubjectEdit='';
+   actions.append(save,cancel);editor.append(label,actions);
+   const rowButtons=[...row.querySelectorAll('.subject-actions button')];
+   const restore=()=>{if(editor.isConnected)editor.replaceWith(original);rowButtons.forEach(b=>b.disabled=false);};
+   cancel.onclick=restore;
+   editor.addEventListener('keydown',event=>{
+     if(event.key==='Escape'){event.preventDefault();restore();}
+     // Dans la description, Entrée permet un retour à la ligne ; Ctrl+Entrée enregistre.
+     if(fieldName==='description'&&event.key==='Enter'&&(event.ctrlKey||event.metaKey)){
+       event.preventDefault();editor.requestSubmit();
+     }
+   });
+   editor.onsubmit=async event=>{
+     event.preventDefault();
+     const raw=field.value.trim();let value=raw;
+     if(fieldName==='title'&&(!raw||raw.length>120)){notify('Le nom du sujet doit contenir de 1 à 120 caractères.',true);field.focus();return;}
+     if(fieldName==='points'){
+       value=Number(raw);
+       if(!Number.isInteger(value)||value<1||value>5){notify('Le barème doit être un entier de 1 à 5.',true);field.focus();return;}
+     }
+     if(fieldName==='description'&&raw.length>500){notify('La description ne doit pas dépasser 500 caractères.',true);field.focus();return;}
+     if(value===(subject[fieldName]??'')){restore();return;}
+     if(fieldName==='title'&&state.subjects.some(s=>s.id!==subject.id&&s.title.trim().toLocaleLowerCase()===raw.toLocaleLowerCase())){
+       notify('Un autre sujet porte déjà ce nom dans cette partie.',true);field.focus();return;
+     }
+     save.disabled=true;cancel.disabled=true;field.disabled=true;
+     try{
+       await updateSubject(subject.id,{[fieldName]:value});
+       await fetchData();render();notify(fieldName==='title'?'Sujet renommé':fieldName==='points'?'Barème modifié':'Description modifiée');
+     }catch(error){save.disabled=false;cancel.disabled=false;field.disabled=false;notify(error.message,true);field.focus();}
+   };
+   original.replaceWith(editor);
+   rowButtons.forEach(b=>b.disabled=true);
+   field.focus();if(fieldName==='title')field.select();
+ });
  document.querySelectorAll('[data-del-sub]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer définitivement ce sujet ? (Impossible s’il possède des photos.)'))return;try{await deleteSubject(b.dataset.delSub);await fetchData();render();notify('Sujet supprimé');}catch(e){notify(e.message,true);}});
  // Réordonnancement avec poignée, compatible souris et tactile.
  attachSortable(document.querySelector('#categoryList'),'data-cat-row','[data-drag-cat]',async ids=>{
