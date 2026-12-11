@@ -3,13 +3,40 @@ import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
 const app=document.querySelector('#app');
-const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null};
+const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null};
 const categoryInfo=slug=>state.categories.find(c=>c.slug===slug);
 const categoryLabel=slug=>categoryInfo(slug)?.name||slug;
 const categoryEmoji=slug=>categoryInfo(slug)?.emoji||'📷';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ownFound=()=>new Set(state.submissions.filter(s=>s.user_id===state.userId&&s.status==='accepted').map(s=>s.subject_id));
-const subjectsFor=()=>state.subjects.filter(s=>(state.category==='all'||s.category===state.category)&&s.title.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
+const subjectsFor=()=>{
+ const found=ownFound();
+ const mode=state.pointsMode;
+ const exact=state.pointsExact.trim()===''?null:Number(state.pointsExact);
+ const min=state.pointsMin.trim()===''?null:Number(state.pointsMin);
+ const max=state.pointsMax.trim()===''?null:Number(state.pointsMax);
+ const orderedCats=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+ const catRank=new Map(orderedCats.map((c,i)=>[c.slug,i]));
+ return state.subjects.filter(s=>{
+   if(state.category!=='all'&&s.category!==state.category)return false;
+   if(!s.title.toLocaleLowerCase().includes(state.search.toLocaleLowerCase().trim()))return false;
+   if(state.foundFilter==='found'&&!found.has(s.id))return false;
+   if(state.foundFilter==='missing'&&found.has(s.id))return false;
+   const pts=Number(s.points)||0;
+   if(mode==='exact'&&exact!==null&&(!Number.isFinite(exact)||pts!==exact))return false;
+   if(mode==='range'&&((min!==null&&Number.isFinite(min)&&pts<min)||(max!==null&&Number.isFinite(max)&&pts>max)))return false;
+   return true;
+ }).sort((a,b)=>{
+   if(state.huntSort==='alpha')return a.title.localeCompare(b.title,'fr',{sensitivity:'base'})||String(a.id).localeCompare(String(b.id));
+   if(state.huntSort==='pointsAsc'||state.huntSort==='pointsDesc'){
+     const sign=state.huntSort==='pointsAsc'?1:-1;
+     return sign*(Number(a.points)-Number(b.points))||a.title.localeCompare(b.title,'fr',{sensitivity:'base'});
+   }
+   return (catRank.get(a.category)??999)-(catRank.get(b.category)??999)
+      ||(Number(a.sort_order)||0)-(Number(b.sort_order)||0)
+      ||a.title.localeCompare(b.title,'fr',{sensitivity:'base'});
+ });
+};
 const you=()=>state.members.find(m=>m.user_id===state.userId);
 const isAdmin=()=>you()?.role==='admin';
 function notify(msg,error=false){const el=document.createElement('div');el.className=`toast ${error?'bad':''}`;el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4000);}
@@ -26,14 +53,57 @@ function mainTemplate(content){
 function render(){if(!state.session&&!state.demo){renderLogin();return;}
  if(!state.contest && !state.demo){renderLobby();return;}
  if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if((state.tab==='admin'||state.tab==='content')&&isAdmin())renderAdmin();else renderAccount();}
-function renderHunt(){const found=ownFound(),display=subjectsFor();const cats=[['all','Tous'],...state.categories.map(c=>[c.slug,c.emoji+' '+c.name])];
+function renderHunt(){
+ const found=ownFound(),display=subjectsFor();
+ const sortedCategories=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+ const cats=[['all','Tous'],...sortedCategories.map(c=>[c.slug,c.emoji+' '+c.name])];
+ const grouped=state.huntSort==='category';
+ const row=s=>`<tr class="hunt-item ${found.has(s.id)?'is-found':''}">
+  <td><button type="button" class="hunt-subject-link" data-subject="${esc(s.id)}">${esc(s.title)}</button>${s.description?`<span class="hunt-description" title="${esc(s.description)}">${esc(s.description)}</span>`:''}</td>
+  ${grouped?'':`<td class="hunt-cat-name">${esc(categoryEmoji(s.category))} ${esc(categoryLabel(s.category))}</td>`}
+  <td class="hunt-pts">${Number(s.points)||0}</td>
+  <td><span class="hunt-status ${found.has(s.id)?'complete':'pending'}">${found.has(s.id)?'✓ Trouvé':'À trouver'}</span></td>
+  <td><button type="button" class="hunt-add" data-subject="${esc(s.id)}" aria-label="${found.has(s.id)?'Ajouter un autre cliché pour':'Ajouter une photo de'} ${esc(s.title)}">📷 <span>${found.has(s.id)?'Photo':'Ajouter'}</span></button></td>
+ </tr>`;
+ const table=(items)=>`<div class="hunt-table-wrap"><table class="hunt-table"><thead><tr><th>Sujet</th>${grouped?'':'<th>Catégorie</th>'}<th>Points</th><th>Statut</th><th class="hunt-action-title">Photo</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`;
+ let content='';
+ if(grouped){
+   const orderedSlugs=[...sortedCategories.map(c=>c.slug),...new Set(display.map(s=>s.category).filter(slug=>!sortedCategories.some(c=>c.slug===slug)))];
+   content=orderedSlugs.map(slug=>{
+     const items=display.filter(s=>s.category===slug);
+     if(!items.length)return '';
+     const pts=items.reduce((sum,s)=>sum+(Number(s.points)||0),0);
+     return `<section class="hunt-category"><div class="hunt-category-head"><h3>${esc(categoryEmoji(slug))} ${esc(categoryLabel(slug))}</h3><span>${items.length} sujet${items.length>1?'s':''} · ${pts} pts affichés</span></div>${table(items)}</section>`;
+   }).join('');
+ }else content=display.length?table(display):'';
  mainTemplate(`<div class="sectionhead"><div><h2>Les sujets à photographier</h2><p>Une trouvaille compte une seule fois, mais tu peux proposer plusieurs clichés.</p></div><span class="count">${state.subjects.length} défis</span></div>
- <div class="toolbar"><div class="chips">${cats.map(([k,label])=>`<button data-cat="${k}" class="chip ${state.category===k?'chosen':''}">${label}</button>`).join('')}</div><input id="search" class="search" placeholder="🔎 Rechercher un sujet..." value="${esc(state.search)}" /></div>
- <div class="subjectgrid">${display.map(s=>`<button class="subject" data-subject="${esc(s.id)}"><div class="subject-top"><span class="emoji">${esc(categoryEmoji(s.category))}</span><span class="points">${s.points} pt${s.points>1?'s':''}</span></div><h3>${esc(s.title)}</h3><div class="subject-bottom"><span>${esc(categoryLabel(s.category))}</span><span class="${found.has(s.id)?'complete':'pending'}">${found.has(s.id)?'✓ Trouvé':'＋ Ajouter une photo'}</span></div></button>`).join('')||'<p class="empty">Aucun sujet correspondant.</p>'}</div>
+ <section class="hunt-controls" aria-label="Filtres de la chasse">
+ <div class="hunt-category-filter"><strong>Catégories</strong><div class="chips">${cats.map(([k,label])=>`<button data-cat="${esc(k)}" class="chip ${state.category===k?'chosen':''}" aria-pressed="${state.category===k}">${esc(label)}</button>`).join('')}</div></div>
+ <div class="hunt-control-grid">
+  <label class="hunt-control hunt-search-control"><span>Rechercher un sujet</span><input id="search" class="search" type="search" placeholder="Nom du sujet..." value="${esc(state.search)}" /></label>
+  <label class="hunt-control"><span>Trouvailles</span><select id="foundFilter"><option value="all" ${state.foundFilter==='all'?'selected':''}>Tous les sujets</option><option value="found" ${state.foundFilter==='found'?'selected':''}>Trouvés uniquement</option><option value="missing" ${state.foundFilter==='missing'?'selected':''}>Non trouvés uniquement</option></select></label>
+  <label class="hunt-control"><span>Barème</span><select id="pointsMode"><option value="all" ${state.pointsMode==='all'?'selected':''}>Tous les points</option><option value="exact" ${state.pointsMode==='exact'?'selected':''}>Score exact</option><option value="range" ${state.pointsMode==='range'?'selected':''}>Fourchette</option></select></label>
+  <label class="hunt-control"><span>Trier par</span><select id="huntSort"><option value="category" ${state.huntSort==='category'?'selected':''}>Ordre des catégories</option><option value="alpha" ${state.huntSort==='alpha'?'selected':''}>Ordre alphabétique</option><option value="pointsAsc" ${state.huntSort==='pointsAsc'?'selected':''}>Points croissants</option><option value="pointsDesc" ${state.huntSort==='pointsDesc'?'selected':''}>Points décroissants</option></select></label>
+ </div>
+ ${state.pointsMode==='exact'?`<div class="hunt-points-fields"><label>Nombre de points <input id="pointsExact" type="number" min="0" step="1" placeholder="Ex : 2" value="${esc(state.pointsExact)}" /></label></div>`:''}
+ ${state.pointsMode==='range'?`<div class="hunt-points-fields"><label>Minimum <input id="pointsMin" type="number" min="0" step="1" placeholder="Min." value="${esc(state.pointsMin)}" /></label><label>Maximum <input id="pointsMax" type="number" min="0" step="1" placeholder="Max." value="${esc(state.pointsMax)}" /></label></div>`:''}
+ <div class="hunt-filter-footer"><span>${display.length} sujet${display.length>1?'s':''} affiché${display.length>1?'s':''} · ${display.reduce((sum,s)=>sum+(Number(s.points)||0),0)} points potentiels</span><button type="button" class="ghost" id="resetHuntFilters">Réinitialiser les filtres</button></div>
+ </section>
+ <div class="hunt-results">${content||'<p class="empty">Aucun sujet ne correspond aux filtres choisis.</p>'}</div>
  ${state.detail?detailHtml():''}`);
  app.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{state.category=b.dataset.cat;render();});
- const field=app.querySelector('#search');field.oninput=e=>{const cursor=e.target.selectionStart;state.search=e.target.value;render();const f=app.querySelector('#search');f.focus();f.setSelectionRange(cursor,cursor);};
- app.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{state.detail=b.dataset.subject;render();});attachDetail();}
+ const search=app.querySelector('#search');
+ search.oninput=e=>{const cursor=e.target.selectionStart;state.search=e.target.value;render();const f=app.querySelector('#search');if(f){f.focus();f.setSelectionRange(cursor,cursor);}};
+ for(const [id,key] of [['foundFilter','foundFilter'],['pointsMode','pointsMode'],['huntSort','huntSort']])app.querySelector('#'+id).onchange=e=>{state[key]=e.target.value;render();};
+ for(const [id,key] of [['pointsExact','pointsExact'],['pointsMin','pointsMin'],['pointsMax','pointsMax']]){
+   const input=app.querySelector('#'+id);if(!input)continue;
+   // Changer le tableau sans recréer le champ à chaque frappe (saisie de nombres négatifs/intermédiaires).
+   input.oninput=e=>{state[key]=e.target.value;const scroll=window.scrollY;render();const again=app.querySelector('#'+id);if(again)again.focus();window.scrollTo(0,scroll);};
+ }
+ app.querySelector('#resetHuntFilters').onclick=()=>{Object.assign(state,{category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category'});render();};
+ app.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{state.detail=b.dataset.subject;render();});
+ attachDetail();
+}
 function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);if(!subject)return '';
  const own=state.submissions.filter(s=>s.subject_id===subject.id&&s.user_id===state.userId);
  return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${subject.points} points</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${own.length?'✓ Sujet déjà trouvé. Les nouvelles photos ne donnent pas de points supplémentaires.':'Ta première photo valide déclenchera les points de trouvaille.'}</div>
