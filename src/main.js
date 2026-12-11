@@ -117,17 +117,30 @@ function renderHunt(){
  app.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{state.detail=b.dataset.subject;render();});
  attachDetail();
 }
+// Les politiques RLS interdisent les photos si la partie n'est pas ouverte ou hors dates.
+function photoUploadBlockReason(){
+ if(state.demo)return '';
+ if(!state.contest)return 'Aucune partie sélectionnée.';
+ if(state.contest.status==='draft')return 'Cette partie est encore en brouillon. Pour publier une photo, ouvre-la dans Administration → Paramètres de la partie.';
+ if(state.contest.status==='closed')return 'Cette partie est terminée : les nouvelles photos ne sont plus acceptées.';
+ if(state.contest.status!=='open')return 'La partie n’est pas ouverte aux photos.';
+ const now=Date.now();
+ if(state.contest.starts_at&&new Date(state.contest.starts_at).getTime()>now)return 'Le concours n’a pas encore commencé : vérifie sa date de début dans Administration.';
+ if(state.contest.ends_at&&new Date(state.contest.ends_at).getTime()<now)return 'La période de jeu est terminée : vérifie la date de fin dans Administration.';
+ return '';
+}
 function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);if(!subject)return '';
  const own=state.submissions.filter(s=>s.subject_id===subject.id&&s.user_id===state.userId);
  return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${pointBadge(subject.points)}</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${own.length?'✓ Sujet déjà trouvé. Les nouvelles photos ne donnent pas de points supplémentaires.':'Ta première photo valide déclenchera les points de trouvaille.'}</div>
- <label for="photo" class="uploadlabel">📸 Choisir une photo</label><input id="photo" type="file" accept="image/*"/><button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
+ ${photoUploadBlockReason()?`<p class="note" role="status">⚠️ ${esc(photoUploadBlockReason())}</p>`:''}
+ <label for="photo" class="uploadlabel">📸 Choisir une photo</label><input id="photo" type="file" accept="image/*" ${photoUploadBlockReason()?'disabled':''}/><button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
  <div class="subhead">Mes photos (${own.length})</div>${own.map(s=>`<div class="ownitem"><span>Photo du ${new Date(s.created_at).toLocaleDateString('fr-FR')}</span><button data-delete="${s.id}" class="ghost">Supprimer</button></div>`).join('')||'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
 function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)return;app.querySelector('#close').onclick=()=>{state.detail=null;render();};dialog.onclick=e=>{if(e.target===dialog){state.detail=null;render();}};
- const file=app.querySelector('#photo'),send=app.querySelector('#submitPhoto');file.onchange=()=>send.disabled=!file.files.length;
- send.onclick=async()=>{if(!file.files.length)return;if(state.busy)return;state.busy=true;send.disabled=true;send.textContent='Envoi...';
- try{if(state.demo){const s={id:crypto.randomUUID(),user_id:state.userId,subject_id:state.detail,status:'accepted',created_at:new Date().toISOString(),image_url:URL.createObjectURL(file.files[0])};state.submissions.unshift(s);}
+ const file=app.querySelector('#photo'),send=app.querySelector('#submitPhoto');file.onchange=()=>send.disabled=!file.files.length||Boolean(photoUploadBlockReason());
+ send.onclick=async()=>{if(!file.files.length)return;const blocked=photoUploadBlockReason();if(blocked){notify(blocked,true);return;}if(state.busy)return;state.busy=true;send.disabled=true;send.textContent='Envoi...';
+ try{if(!state.demo){const {data:sessionInfo}=await db.auth.getUser();if(!sessionInfo?.user||sessionInfo.user.id!==state.userId)throw Error('Session expirée ou compte différent : déconnecte-toi puis reconnecte-toi.');}if(state.demo){const s={id:crypto.randomUUID(),user_id:state.userId,subject_id:state.detail,status:'accepted',created_at:new Date().toISOString(),image_url:URL.createObjectURL(file.files[0])};state.submissions.unshift(s);}
  else{await uploadPhoto({contestId:state.contest.id,subjectId:state.detail,userId:state.userId,file:file.files[0]});await fetchData();}
- notify('Photo ajoutée !');state.detail=null;render();}catch(e){notify(e.message,true);send.disabled=false;send.textContent='Réessayer';}finally{state.busy=false;}};
+ notify('Photo ajoutée !');state.detail=null;render();}catch(e){notify(e.message,true);send.disabled=!file.files.length||Boolean(photoUploadBlockReason());send.textContent='Réessayer';}finally{state.busy=false;}};
  app.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer cette photo ? Les votes associés disparaîtront.'))return;
  try{const item=state.submissions.find(s=>s.id===b.dataset.delete);if(state.demo){state.submissions=state.submissions.filter(s=>s.id!==item.id);state.votes=state.votes.filter(v=>v.submission_id!==item.id);if(item.image_url?.startsWith('blob:'))URL.revokeObjectURL(item.image_url);}
  else{await removeSubmission(item);await fetchData();}notify('Photo supprimée.');render();}catch(e){notify(e.message,true);}});}

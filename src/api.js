@@ -47,9 +47,19 @@ export async function loadContest(contestId){
 export async function uploadPhoto({contestId,subjectId,userId,file}){
   const optimized=await resizeImage(file);
   const path=`${contestId}/${userId}/${crypto.randomUUID()}.webp`;
-  unwrap(await db.storage.from('contest-photos').upload(path,optimized,{contentType:'image/webp',upsert:false}));
+  const storageResult=await db.storage.from('contest-photos').upload(path,optimized,{contentType:'image/webp',upsert:false});
+  if(storageResult.error){
+    const denied=/row.level security|permission denied|unauthorized|403/i.test(storageResult.error.message||'');
+    throw new Error(denied
+      ? 'Stockage Supabase : envoi refusé. Vérifie que la partie est ouverte, que tu en es membre et que la politique photos_insert autorise ce chemin. Détail : '+storageResult.error.message
+      : 'Stockage Supabase : '+storageResult.error.message);
+  }
   try {return unwrap(await db.from('submissions').insert({contest_id:contestId,subject_id:subjectId,user_id:userId,storage_path:path}).select('id').single());}
-  catch(e){await db.storage.from('contest-photos').remove([path]).catch(()=>{});throw e;}
+  catch(e){
+    const {error:cleanupError}=await db.storage.from('contest-photos').remove([path]);
+    if(cleanupError)console.warn('Photo orpheline non supprimée',cleanupError);
+    throw new Error('Enregistrement en base (submissions) refusé : '+e.message+'. Vérifie la politique submissions_insert et le statut de la partie.');
+  }
 }
 export async function votePhoto({contestId,subjectId,submissionId,userId}){
   // Unique (contest_id, subject_id, voter_id) => change le vote plutôt que le dupliquer.
