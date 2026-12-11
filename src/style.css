@@ -95,3 +95,13 @@
 .hunt-action-title{text-align:center}
 @media(max-width:900px){.hunt-control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.hunt-controls{padding:12px}.hunt-control-grid{gap:10px}.hunt-table th,.hunt-table td{padding:11px 9px}.hunt-table{font-size:12px}.hunt-subject-link{font-size:13px}.hunt-add span{display:none}.hunt-category-head h3{font-size:17px}.hunt-pts{font-size:12px}.hunt-status{font-size:11px}}
+
+/* Couleurs personnalisées des barèmes */
+.point-badge{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:4px 9px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap;line-height:1.35;vertical-align:middle;}
+.hunt-pts .point-badge{min-width:50px;}
+.gallery-group .group-head h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.point-colors-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:12px 0;}
+.point-color-setting{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;border:1px solid #37516b;background:#142236;padding:13px 8px;border-radius:12px;}
+.point-color-setting input[type=color]{height:38px;width:62px;padding:3px;border:1px solid #58738e;border-radius:8px;background:#1a293e;cursor:pointer;}
+@media(max-width:650px){.point-colors-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:390px){.point-colors-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}

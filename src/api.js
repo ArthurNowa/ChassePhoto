@@ -11,10 +11,10 @@ export async function signIn(email,password){return unwrap(await db.auth.signInW
 export async function signUp(email,password){return unwrap(await db.auth.signUp({email,password}));}
 export async function signOut(){return unwrap(await db.auth.signOut());}
 export async function joinContest(contestId,code,nickname){return unwrap(await db.rpc('join_contest',{p_contest_id:contestId,p_code:code,p_nickname:nickname}));}
-export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code').order('created_at',{ascending:false}));}
+export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code,score_colors').order('created_at',{ascending:false}));}
 export async function createContest(name,nickname,password){return unwrap(await db.rpc('create_contest',{p_name:name,p_nickname:nickname,p_password:password}));}
 export async function joinByCode(code,password,nickname){return unwrap(await db.rpc('join_contest_by_code',{p_join_code:code,p_password:password,p_nickname:nickname}));}
-export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code').single());}
+export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code,score_colors').single());}
 export async function createCategory(item){return unwrap(await db.from('categories').insert(item).select().single());}
 export async function updateCategory(contestId,slug,changes){return unwrap(await db.from('categories').update(changes).eq('contest_id',contestId).eq('slug',slug).select().single());}
 export async function deleteCategory(contestId,slug){return unwrap(await db.from('categories').delete().eq('contest_id',contestId).eq('slug',slug));}
