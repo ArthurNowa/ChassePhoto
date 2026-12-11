@@ -221,7 +221,7 @@ function renderPhotoReview(){
  if(!state.demo)hydratePhotos();
 }
 function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+2 en cas de victoire sans égalité et avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div><div class="note">Le bonus Hall of Fame (+5 / +5) et l'arbitrage manuel sont prévus pour une prochaine étape. Les égalités de votes ne donnent pas automatiquement de bonus.</div>`);}
-function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{state.contest=null;render();});}
+function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();stopLiveSync();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{stopLiveSync();state.contest=null;render();});}
 function renderAdmin(){
  if(!isAdmin()){state.tab='hunt';render();return;}
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
@@ -466,17 +466,108 @@ function attachSortable(list,attribute,handleSelector,save){
 function renderLogin(){app.innerHTML=`<div class="authbox"><div class="brand-icon">📷</div><h1>Chasse Photo</h1><p>Connecte-toi avec ton email et ton mot de passe. Le pseudo est choisi dans chaque partie.</p><form id="login"><label>Email</label><input type="email" name="email" required autocomplete="email"/><label>Mot de passe</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/><button class="primary wide" name="mode" value="login">Se connecter</button><button class="ghost wide" name="mode" value="signup">Créer un compte</button></form><p class="muted">Selon ta configuration Supabase, une confirmation d'email peut être nécessaire à la première inscription.</p></div>`;
  app.querySelector('#login').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,submit=e.submitter;try{const mode=submit?.value||'login';if(mode==='signup'){const res=await signUp(f.email.value,f.password.value);if(!res.session)notify('Compte créé : confirme ton email si demandé.');else{await openLoggedIn();}}else{await signIn(f.email.value,f.password.value);await openLoggedIn();}}catch(err){notify(err.message,true);}};
 }
-async function openLoggedIn(){state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='hunt';render();}
+async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='hunt';render();}
 function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
  <h2>Rejoindre une partie</h2><form id="join"><label>Code de partie</label><input name="code" required maxlength="10" placeholder="Ex : A1B2C3D4E5"/><label>Mot de passe (facultatif)</label><input name="password" type="password"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><button class="primary wide">Rejoindre</button></form>
  <h2>Créer une partie</h2><form id="create"><label>Nom du concours</label><input name="name" required minlength="3" maxlength="80" placeholder="Nouvel An 2027"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><label>Mot de passe d'invitation (facultatif, 6 caractères minimum)</label><input name="password" type="password"/><button class="primary wide">Créer et devenir administrateur</button></form><button id="logoutLobby" class="ghost wide">Se déconnecter</button></div>`;
  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{state.contest=state.contests.find(c=>c.id===b.dataset.open);await fetchData();state.tab='hunt';state.category='all';render();}catch(e){notify(e.message,true);}});
  app.querySelector('#join').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const id=await joinByCode(f.code.value,f.password.value,f.nickname.value);await getAllContests();state.contest=state.contests.find(c=>c.id===id);if(!state.contest)throw Error('Partie jointe mais non visible : actualise.');await fetchData();render();}catch(e){notify(e.message,true);}};
  app.querySelector('#create').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const created=await createContest(f.elements.namedItem('name').value,f.nickname.value,f.password.value);await getAllContests();state.contest=state.contests.find(c=>c.id===created.id);if(!state.contest)throw Error('Partie créée mais non visible : actualise.');await fetchData();state.tab='admin';state.category='all';render();notify('Partie créée ! Ouvre-la aux joueurs quand elle sera prête.');}catch(e){notify(e.message,true);}};
- app.querySelector('#logoutLobby').onclick=async()=>{await signOut();state.session=null;render();};
+ app.querySelector('#logoutLobby').onclick=async()=>{stopLiveSync();await signOut();state.session=null;render();};
 }
+// Synchronisation automatique : notifications Realtime + relecture de secours.
+// La relecture est importante : suivant les politiques RLS, un joueur ne reçoit pas
+// nécessairement l'événement UPDATE qui retire une photo de la galerie.
+let liveChannel=null;
+let liveContestId=null;
+let liveTimer=null;
+let liveDebounce=null;
+let liveLoading=false;
+let liveAgain=false;
+let liveQueuedRender=false;
+const LIVE_POLL_MS=15000;
+const trackedKeys=['categories','subjects','members','submissions','votes'];
+function stopLiveSync(){
+ if(liveTimer!==null){clearInterval(liveTimer);liveTimer=null;}
+ if(liveDebounce!==null){clearTimeout(liveDebounce);liveDebounce=null;}
+ if(liveChannel&&db){db.removeChannel(liveChannel);liveChannel=null;}
+ liveContestId=null;liveAgain=false;liveQueuedRender=false;
+}
+function startLiveSync(){
+ if(state.demo||!state.session||!state.contest||!db)return;
+ const id=state.contest.id;
+ if(liveContestId===id)return;
+ stopLiveSync();liveContestId=id;
+ // Ne pas faire confiance au payload de notification : les requêtes habituelles
+ // restent la source de vérité, avec RLS et calcul des points habituels.
+ liveChannel=db.channel('chassephoto-live-'+id)
+  .on('postgres_changes',{event:'*',schema:'public',table:'submissions',filter:'contest_id=eq.'+id},scheduleLiveSync)
+  .on('postgres_changes',{event:'*',schema:'public',table:'votes',filter:'contest_id=eq.'+id},scheduleLiveSync)
+  .subscribe();
+ liveTimer=setInterval(()=>{
+  if(!document.hidden)scheduleLiveSync();
+ },LIVE_POLL_MS);
+}
+function scheduleLiveSync(){
+ if(!state.contest||!state.session||state.demo)return;
+ if(liveDebounce!==null)clearTimeout(liveDebounce);
+ liveDebounce=setTimeout(()=>{liveDebounce=null;syncLiveData();},300);
+}
+function mayInterruptEditing(){
+ if(state.busy||state.detail)return false;
+ const el=document.activeElement;
+ // Ne pas détruire un brouillon ou une saisie en cours.
+ if(el&&app.contains(el)&&['INPUT','TEXTAREA','SELECT'].includes(el.tagName))return false;
+ if(app.querySelector('.subject-inline-editor, .category-inline-rename, .dragging'))return false;
+ return true;
+}
+function renderLiveIfPossible(){
+ if(!liveQueuedRender)return;
+ if(!mayInterruptEditing())return;
+ liveQueuedRender=false;
+ const y=window.scrollY;
+ render();
+ window.scrollTo(0,y);
+}
+async function syncLiveData(){
+ const id=liveContestId;
+ if(!id||!state.contest||state.contest.id!==id||!state.session)return;
+ if(liveLoading){liveAgain=true;return;}
+ if(state.busy){liveAgain=true;return;}
+ liveLoading=true;
+ try{
+  const data=await loadContest(id);
+  if(!state.contest||state.contest.id!==id||!state.session)return;
+  const changed=trackedKeys.some(key=>JSON.stringify(state[key])!==JSON.stringify(data[key]));
+  if(changed){
+   Object.assign(state,data);
+   liveQueuedRender=true;
+   renderLiveIfPossible();
+  }
+ }catch(error){
+  // Panne réseau momentanée : le prochain événement ou polling réessaiera.
+  console.warn('Synchronisation ChassePhoto :',error);
+ }finally{
+  liveLoading=false;
+  if(liveAgain){liveAgain=false;scheduleLiveSync();}
+ }
+}
+// Quand une saisie est terminée, afficher les changements reçus en attendant.
+document.addEventListener('focusout',()=>{if(liveQueuedRender)setTimeout(renderLiveIfPossible,0);});
+document.addEventListener('pointerup',()=>{if(liveQueuedRender)setTimeout(renderLiveIfPossible,0);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleLiveSync();});
+window.addEventListener('focus',scheduleLiveSync);
 async function getAllContests(){state.contests=await loadContests();}
-async function fetchData(){if(state.demo)return;const data=await loadContest(state.contest.id);Object.assign(state,data);const updated=state.contests.find(c=>c.id===state.contest.id);if(updated)state.contest=updated;}
+async function fetchData(){
+ if(state.demo)return;
+ const id=state.contest.id;
+ const data=await loadContest(id);
+ if(state.contest?.id!==id)return;
+ Object.assign(state,data);
+ const updated=state.contests.find(c=>c.id===id);
+ if(updated)state.contest=updated;
+ startLiveSync();
+}
 async function refresh(){if(state.demo){notify('Mode démo : rien à synchroniser.');return;}try{await fetchData();render();notify('Données actualisées.');}catch(e){notify(e.message,true);}}
-async function start(){if(configured){try{state.session=await getSession();state.userId=state.session?.user?.id;if(state.session){await getAllContests();state.contest=null;}db.auth.onAuthStateChange((_event,session)=>{if(!session){state.session=null;state.contest=null;render();}});}catch(e){notify('Initialisation impossible : '+e.message,true);state.contest=null;}}render();}
+async function start(){if(configured){try{state.session=await getSession();state.userId=state.session?.user?.id;if(state.session){await getAllContests();state.contest=null;}db.auth.onAuthStateChange((_event,session)=>{if(!session){stopLiveSync();state.session=null;state.contest=null;render();}});}catch(e){notify('Initialisation impossible : '+e.message,true);state.contest=null;}}render();}
 start();
