@@ -7,14 +7,28 @@ const supabaseModule=configured ? await import('https://cdn.jsdelivr.net/npm/@su
 export const db=configured?supabaseModule.createClient(url,key,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}}):null;
 const unwrap=({data,error})=>{if(error)throw error;return data;};
 export async function getSession(){return (await db.auth.getSession()).data.session;}
-export async function signIn(email){return unwrap(await db.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin+window.location.pathname}}));}
+export async function signIn(email,password){return unwrap(await db.auth.signInWithPassword({email,password}));}
+export async function signUp(email,password){return unwrap(await db.auth.signUp({email,password}));}
 export async function signOut(){return unwrap(await db.auth.signOut());}
 export async function joinContest(contestId,code,nickname){return unwrap(await db.rpc('join_contest',{p_contest_id:contestId,p_code:code,p_nickname:nickname}));}
-export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at').order('created_at',{ascending:false}));}
+export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code').order('created_at',{ascending:false}));}
+export async function createContest(name,nickname,password){return unwrap(await db.rpc('create_contest',{p_name:name,p_nickname:nickname,p_password:password}));}
+export async function joinByCode(code,password,nickname){return unwrap(await db.rpc('join_contest_by_code',{p_join_code:code,p_password:password,p_nickname:nickname}));}
+export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code').single());}
+export async function importSubjects(subjects){return unwrap(await db.from('subjects').insert(subjects).select());}
+export async function createSubject(subject){return unwrap(await db.from('subjects').insert(subject).select().single());}
+export async function updateSubject(id,changes){return unwrap(await db.from('subjects').update(changes).eq('id',id).select().single());}
+export async function deleteSubject(id){return unwrap(await db.from('subjects').delete().eq('id',id));}
+export async function changeMemberRole(contestId,userId,role){return unwrap(await db.rpc('admin_set_member_role',{p_contest_id:contestId,p_user_id:userId,p_role:role}));}
+export async function removeMember(contestId,userId){return unwrap(await db.rpc('admin_remove_member',{p_contest_id:contestId,p_user_id:userId}));}
+export async function setContestPassword(contestId,password){return unwrap(await db.rpc('admin_set_password',{p_contest_id:contestId,p_password:password}));}
+export async function rotateContestCode(contestId){return unwrap(await db.rpc('admin_rotate_code',{p_contest_id:contestId}));}
+export async function removeMemberPhotos(paths){if(!paths.length)return;return unwrap(await db.storage.from('contest-photos').remove(paths));}
+
 export async function loadContest(contestId){
   const [subjects,members,submissions,votes]=await Promise.all([
     db.from('subjects').select('id,contest_id,category,title,points,description,sort_order').eq('contest_id',contestId).order('sort_order'),
-    db.from('memberships').select('user_id,nickname').eq('contest_id',contestId),
+    db.from('memberships').select('user_id,nickname,role').eq('contest_id',contestId),
     db.from('submissions').select('id,contest_id,subject_id,user_id,storage_path,status,created_at').eq('contest_id',contestId).order('created_at',{ascending:false}),
     db.from('votes').select('id,contest_id,subject_id,submission_id,voter_id').eq('contest_id',contestId)
   ]);

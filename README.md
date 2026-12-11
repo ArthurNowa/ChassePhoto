@@ -74,3 +74,7 @@ scripts/                    Import CSV vers SQL
 Cette archive est une **conversion de la version initiale**, pas une réécriture fonctionnelle. Les fichiers Vite (`vite.config.js`, `package.json`, `.env.example`, workflow de build) sont retirés. `src/api.js` lit maintenant `src/config.js` et importe Supabase depuis un CDN ; le navigateur charge directement `src/main.js` et `src/style.css`.
 
 Pour remplacer ton dépôt existant, supprime aussi les anciens fichiers obsolètes côté GitHub (un simple upload de l'archive extraite n'efface pas les anciens fichiers).
+
+## Mise à jour : administration des parties
+
+Consulte **[INSTALLATION_ADMIN.md](INSTALLATION_ADMIN.md)** pour installer la migration `002_admin_parties.sql`, créer des parties dans l'interface, importer un CSV et gérer les membres. La nouvelle connexion utilise **email + mot de passe**.
