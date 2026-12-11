@@ -1,9 +1,9 @@
-import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory} from './api.js';
+import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects} from './api.js';
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
 const app=document.querySelector('#app');
-const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',detail:null,images:{},busy:false,session:null};
+const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null};
 const categoryInfo=slug=>state.categories.find(c=>c.slug===slug);
 const categoryLabel=slug=>categoryInfo(slug)?.name||slug;
 const categoryEmoji=slug=>categoryInfo(slug)?.emoji||'📷';
@@ -66,44 +66,129 @@ function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon com
 function renderAdmin(){
  if(!isAdmin()){state.tab='hunt';render();return;}
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
- const subjectRows=state.subjects.map(s=>`<div class="admin-line"><div><strong>${esc(s.title)}</strong><small>${esc(categoryLabel(s.category))} · ${s.points} pt(s) ${s.description?'· '+esc(s.description):''}</small></div><div><button class="ghost" data-edit-sub="${s.id}">Modifier</button> <button class="ghost danger" data-del-sub="${s.id}">Supprimer</button></div></div>`).join('');
+ const selectedCategory=state.categories.find(x=>x.slug===state.adminSelectedCategory);
+ const selectedSubjects=selectedCategory?state.subjects.filter(s=>s.category===selectedCategory.slug):[];
+ const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details"><strong>${esc(s.title)}</strong><small>${s.points} pt(s) ${s.description?'· '+esc(s.description):''}</small></div><div class="line-actions"><button class="ghost" data-edit-sub="${s.id}">Modifier</button> <button class="ghost danger" data-del-sub="${s.id}">Supprimer</button></div></div>`).join('');
  const playerRows=state.members.map(m=>`<div class="admin-line"><div><strong>${esc(m.nickname)}</strong><small>${m.role==='admin'?'Administrateur':'Joueur'} · ${esc(m.user_id.slice(0,8))}</small></div><div>${m.user_id!==state.userId?`<button class="ghost" data-role="${m.user_id}">${m.role==='admin'?'Rétrograder':'Promouvoir admin'}</button> <button class="ghost danger" data-kick="${m.user_id}">Retirer</button>`:'<span class="muted">Toi</span>'}</div></div>`).join('');
  mainTemplate(`<div class="sectionhead"><div><h2>Administration</h2><p>Tu es administrateur de cette partie, pas de toutes les parties du site.</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
  <section class="admin-panel"><h3>🔗 Partager la partie</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
  <section class="admin-panel"><h3>⚙️ Paramètres de la partie</h3><form id="contestSettings" class="admin-form"><label>Nom</label><input name="name" value="${esc(c.name)}" required minlength="3" maxlength="80"/><label>État</label><select name="status"><option value="draft" ${c.status==='draft'?'selected':''}>Brouillon (inscriptions fermées)</option><option value="open" ${c.status==='open'?'selected':''}>Ouverte (photos et votes actifs)</option><option value="closed" ${c.status==='closed'?'selected':''}>Terminée (lecture seule)</option></select><button class="primary">Enregistrer</button></form><form id="passwordSettings" class="admin-form"><label>Modifier le mot de passe d'invitation</label><input type="password" name="password" placeholder="Vide = aucun mot de passe"/><button class="ghost">Définir / retirer le mot de passe</button></form></section>
  <section class="admin-panel"><h3>🗂️ Catégories (${state.categories.length})</h3>
- <p class="muted">Crée d’abord tes catégories, puis ajoute des sujets. Les catégories sont spécifiques à cette partie. Tu peux modifier leur nom, leur emoji et leur ordre.</p>
+ <p class="muted">Crée tes catégories, puis glisse ☰ pour modifier leur ordre. Clique sur une catégorie pour afficher ses sujets.</p>
  <form id="categoryForm" class="admin-form"><input name="categorySlug" type="hidden"/>
- <label>Nom</label><input name="categoryName" required maxlength="60" placeholder="Ex : Architecture"/>
- <label>Emoji</label><input name="categoryEmoji" maxlength="12" value="📷"/>
- <label>Ordre d’affichage</label><input name="categoryOrder" type="number" min="0" max="9999" value="${state.categories.length}" required/>
- <button class="primary" id="saveCategory">Ajouter la catégorie</button><button type="button" class="ghost" id="resetCategory">Annuler</button></form>
- <div class="admin-list">${state.categories.map(x=>`<div class="admin-line"><div><strong>${esc(x.emoji)} ${esc(x.name)}</strong><small>${state.subjects.filter(s=>s.category===x.slug).length} sujets · ordre ${x.sort_order}</small></div><div><button class="ghost" data-edit-cat="${esc(x.slug)}">Modifier</button> <button class="ghost danger" data-del-cat="${esc(x.slug)}">Supprimer</button></div></div>`).join('')||'<p class="muted">Aucune catégorie. Crée la première ci-dessus.</p>'}</div></section>
- <section class="admin-panel"><h3>📷 Sujets et barèmes</h3><form id="subjectForm" class="admin-form"><input type="hidden" name="subjectId"/><label>Sujet</label><input name="title" required maxlength="120" placeholder="Ex : Foulque macroule"/><label>Catégorie</label><select name="category" required ${state.categories.length?'':'disabled'}>${state.categories.map(x=>`<option value="${esc(x.slug)}">${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select><label>Points</label><input type="number" name="points" min="1" max="10" value="1" required/><label>Précisions / critères de validation</label><textarea name="description" rows="2" maxlength="500"></textarea><button class="primary" id="saveSubject" ${state.categories.length?'':'disabled'}>Ajouter le sujet</button><button type="button" class="ghost" id="resetSubject">Annuler la modification</button></form><div class="admin-form"><label>Importer des sujets depuis un CSV (category;title;points;description)</label><input id="csvImport" type="file" accept=".csv,text/csv"/><button id="importCsv" class="ghost" type="button">Importer le fichier CSV</button></div><div class="admin-list">${subjectRows||'<p class="muted">Aucun sujet : commence par en ajouter.</p>'}</div></section>
+ <label>Catégorie</label><div class="category-name-field"><div class="emoji-control"><button type="button" id="categoryEmojiButton" class="emoji-trigger" aria-label="Choisir un emoji" aria-expanded="false">📷</button><div id="categoryEmojiPopover" class="emoji-popover" hidden></div></div><input name="categoryName" required maxlength="60" placeholder="Ex : Architecture"/><input type="hidden" name="categoryEmoji" value="📷"/></div>
+ <div class="form-buttons"><button class="primary" id="saveCategory">Ajouter la catégorie</button><button type="button" class="ghost" id="resetCategory">Annuler</button></div></form>
+ <div class="admin-list sortable-list" id="categoryList">${state.categories.map(x=>`<div class="admin-line sortable-row ${selectedCategory?.slug===x.slug?'selected-row':''}" data-cat-row="${esc(x.slug)}"><button type="button" class="drag-handle" data-drag-cat aria-label="Déplacer ${esc(x.name)}" title="Glisser pour déplacer">☰</button><div class="emoji-control"><button type="button" class="emoji-trigger row-emoji" data-row-emoji="${esc(x.slug)}" aria-label="Changer l’emoji de ${esc(x.name)}" title="Changer l’emoji">${esc(x.emoji)}</button></div><button type="button" class="category-select row-details" data-select-cat="${esc(x.slug)}"><strong>${esc(x.name)}</strong><small>${state.subjects.filter(s=>s.category===x.slug).length} sujets</small></button><div class="line-actions"><button class="ghost" data-edit-cat="${esc(x.slug)}">Modifier</button><button class="ghost danger" data-del-cat="${esc(x.slug)}">Supprimer</button></div></div>`).join('')||'<p class="muted">Aucune catégorie. Crée la première ci-dessus.</p>'}</div></section>
+ <section class="admin-panel" id="subjectsPanel"><h3>📷 Sujets et barèmes</h3>${selectedCategory?`<div class="selected-category-heading"><h4>${esc(selectedCategory.emoji)} ${esc(selectedCategory.name)}</h4><span>${selectedSubjects.length} sujets · ${selectedSubjects.reduce((sum,s)=>sum+s.points,0)} points</span></div>`:'<p class="note">Sélectionne une catégorie ci-dessus pour consulter et gérer ses sujets.</p>'}
+ ${selectedCategory?`<form id="subjectForm" class="admin-form"><input type="hidden" name="subjectId"/><label>Sujet</label><input name="title" required maxlength="120" placeholder="Ex : Foulque macroule"/><label>Catégorie</label><select name="category" required>${state.categories.map(x=>`<option value="${esc(x.slug)}" ${x.slug===selectedCategory.slug?'selected':''}>${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select><label>Points</label><input type="number" name="points" min="1" max="10" value="1" required/><label>Précisions / critères de validation</label><textarea name="description" rows="2" maxlength="500"></textarea><div class="form-buttons"><button class="primary" id="saveSubject">Ajouter le sujet</button><button type="button" class="ghost" id="resetSubject">Annuler la modification</button></div></form><p class="muted">Glisse ☰ devant un sujet pour changer son ordre dans cette catégorie.</p><div class="admin-list sortable-list" id="subjectList">${subjectRows||'<p class="muted">Aucun sujet dans cette catégorie.</p>'}</div>`:''}
+ <div class="admin-form"><label>Importer des sujets depuis un CSV (category;title;points;description)</label><input id="csvImport" type="file" accept=".csv,text/csv"/><button id="importCsv" class="ghost" type="button">Importer le fichier CSV</button></div></section>
  <section class="admin-panel"><h3>👥 Joueurs (${state.members.length})</h3><p class="muted">Promouvoir un joueur lui donne les mêmes droits d'administration sur cette partie. Le retirer supprime ses soumissions et ses votes.</p><div class="admin-list">${playerRows}</div></section>`);
  document.querySelector('#copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);notify('Code copié !');}catch{notify('Sélectionne le code et copie-le manuellement.',true);}};
  document.querySelector('#rotateCode').onclick=async()=>{if(!confirm('L’ancien code ne fonctionnera plus. Continuer ?'))return;try{await rotateContestCode(c.id);await getAllContests();await fetchData();render();notify('Nouveau code généré');}catch(e){notify(e.message,true);}};
  document.querySelector('#contestSettings').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const next=f.status.value;if(next==='closed'&&!confirm('Clôturer : les joueurs ne pourront plus envoyer ni voter. Continuer ?'))return;await saveContest(c.id,{name:f.elements.namedItem('name').value.trim(),status:next});await getAllContests();await fetchData();render();notify('Partie mise à jour');}catch(e){notify(e.message,true);}};
  document.querySelector('#passwordSettings').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;if(!f.password.value&&!confirm('Supprimer le mot de passe de la partie ?'))return;try{await setContestPassword(c.id,f.password.value);f.reset();notify('Mot de passe d’invitation mis à jour');}catch(e){notify(e.message,true);}};
  const categoryForm=document.querySelector('#categoryForm');
- const resetCategoryForm=()=>{categoryForm.reset();categoryForm.categorySlug.value='';categoryForm.categoryEmoji.value='📷';categoryForm.categoryOrder.value=String(state.categories.length);document.querySelector('#saveCategory').textContent='Ajouter la catégorie';};
+ const emojiButton=document.querySelector('#categoryEmojiButton');
+ const emojiPopover=document.querySelector('#categoryEmojiPopover');
+ const updateEmojiButton=(emoji)=>{categoryForm.categoryEmoji.value=emoji;emojiButton.textContent=emoji;};
+ let emojiForCategory=null;
+ const closeEmoji=()=>{emojiPopover.hidden=true;emojiButton.setAttribute('aria-expanded','false');};
+ const openEmoji=async(target,slug=null)=>{
+   if(emojiPopover.parentElement!==target.parentElement){emojiPopover.hidden=true;target.parentElement.append(emojiPopover);}
+   emojiForCategory=slug;
+   if(!emojiPopover.hidden){closeEmoji();return;}
+   emojiPopover.hidden=false;emojiButton.setAttribute('aria-expanded','true');
+   if(emojiPopover.dataset.loaded)return;
+   emojiPopover.textContent='Chargement des emojis…';
+   try{
+     await import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1/index.js');
+     emojiPopover.innerHTML='<emoji-picker locale="fr"></emoji-picker>';
+     emojiPopover.querySelector('emoji-picker').addEventListener('emoji-click',async event=>{
+       const selected=event.detail.unicode;const categorySlug=emojiForCategory;closeEmoji();
+       if(categorySlug){
+         try{await updateCategory(c.id,categorySlug,{emoji:selected});await fetchData();render();notify('Emoji modifié');}
+         catch(error){notify(error.message,true);}
+       }else updateEmojiButton(selected);
+     });
+     emojiPopover.dataset.loaded='1';
+   }catch(error){emojiPopover.textContent='Sélecteur indisponible : vérifie la connexion Internet.';}
+ };
+ emojiButton.onclick=()=>openEmoji(emojiButton);
+ document.querySelectorAll('[data-row-emoji]').forEach(button=>button.onclick=()=>openEmoji(button,button.dataset.rowEmoji));
+ document.addEventListener('pointerdown',function outsideEmoji(event){
+   if(!emojiPopover.isConnected){document.removeEventListener('pointerdown',outsideEmoji);return;}
+   if(!event.target.closest('.emoji-control'))closeEmoji();
+ });
+ const resetCategoryForm=()=>{categoryForm.reset();categoryForm.categorySlug.value='';updateEmojiButton('📷');closeEmoji();document.querySelector('#saveCategory').textContent='Ajouter la catégorie';};
  document.querySelector('#resetCategory').onclick=resetCategoryForm;
  categoryForm.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{
-   const changes={name:f.categoryName.value.trim(),emoji:f.categoryEmoji.value.trim()||'📷',sort_order:Number(f.categoryOrder.value)};
-   if(!changes.name||changes.name.length>60||!Number.isInteger(changes.sort_order)||changes.sort_order<0)throw Error('Nom ou ordre invalide');
+   const changes={name:f.categoryName.value.trim(),emoji:f.categoryEmoji.value.trim()||'📷'};
+   if(!changes.name||changes.name.length>60)throw Error('Nom invalide');
    if(f.categorySlug.value)await updateCategory(c.id,f.categorySlug.value,changes);
-   else await createCategory({...changes,contest_id:c.id,slug:'c_'+crypto.randomUUID().replaceAll('-','').slice(0,20)});
-   await fetchData();state.category='all';render();notify('Catégorie enregistrée');
+   else await createCategory({...changes,sort_order:Math.max(-1,...state.categories.map(x=>x.sort_order||0))+1,contest_id:c.id,slug:'c_'+crypto.randomUUID().replaceAll('-','').slice(0,20)});
+   await fetchData();render();notify('Catégorie enregistrée');
  }catch(e){notify(e.message,true);}};
- document.querySelectorAll('[data-edit-cat]').forEach(b=>b.onclick=()=>{const x=categoryInfo(b.dataset.editCat);if(!x)return;categoryForm.categorySlug.value=x.slug;categoryForm.categoryName.value=x.name;categoryForm.categoryEmoji.value=x.emoji;categoryForm.categoryOrder.value=x.sort_order;document.querySelector('#saveCategory').textContent='Enregistrer la catégorie';categoryForm.scrollIntoView({behavior:'smooth'});});
- document.querySelectorAll('[data-del-cat]').forEach(b=>b.onclick=async()=>{const x=categoryInfo(b.dataset.delCat);if(!x)return;const count=state.subjects.filter(s=>s.category===x.slug).length;if(count){notify('Déplace ou supprime les '+count+' sujets de cette catégorie avant de la supprimer.',true);return;}if(!confirm('Supprimer la catégorie « '+x.name+' » ?'))return;try{await deleteCategory(c.id,x.slug);await fetchData();state.category='all';render();notify('Catégorie supprimée');}catch(e){notify(e.message,true);}});
- const form=document.querySelector('#subjectForm');document.querySelector('#resetSubject').onclick=()=>{form.reset();form.subjectId.value='';document.querySelector('#saveSubject').textContent='Ajouter le sujet';};
- form.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{if(!state.categories.some(cat=>cat.slug===f.category.value))throw Error('Crée d’abord une catégorie.');const values={title:f.title.value.trim(),category:f.category.value,points:Number(f.points.value),description:f.description.value.trim()};if(f.subjectId.value)await updateSubject(f.subjectId.value,values);else await createSubject({...values,contest_id:c.id,sort_order:state.subjects.length});await fetchData();render();notify('Sujet enregistré');}catch(e){notify(e.message,true);}};
+ document.querySelectorAll('[data-select-cat]').forEach(b=>b.onclick=()=>{state.adminSelectedCategory=b.dataset.selectCat;render();document.querySelector('#subjectsPanel')?.scrollIntoView({block:'start',behavior:'smooth'});});
+ document.querySelectorAll('[data-edit-cat]').forEach(b=>b.onclick=()=>{const x=categoryInfo(b.dataset.editCat);if(!x)return;categoryForm.categorySlug.value=x.slug;categoryForm.categoryName.value=x.name;updateEmojiButton(x.emoji);document.querySelector('#saveCategory').textContent='Enregistrer la catégorie';categoryForm.scrollIntoView({behavior:'smooth'});});
+ document.querySelectorAll('[data-del-cat]').forEach(b=>b.onclick=async()=>{const x=categoryInfo(b.dataset.delCat);if(!x)return;const count=state.subjects.filter(s=>s.category===x.slug).length;if(count){notify('Déplace ou supprime les '+count+' sujets de cette catégorie avant de la supprimer.',true);return;}if(!confirm('Supprimer la catégorie « '+x.name+' » ?'))return;try{await deleteCategory(c.id,x.slug);await fetchData();if(state.adminSelectedCategory===x.slug)state.adminSelectedCategory=null;render();notify('Catégorie supprimée');}catch(e){notify(e.message,true);}});
+ const form=document.querySelector('#subjectForm');
+ if(form){
+   document.querySelector('#resetSubject').onclick=()=>{form.reset();form.subjectId.value='';form.category.value=state.adminSelectedCategory;document.querySelector('#saveSubject').textContent='Ajouter le sujet';};
+   form.onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{
+     if(!state.categories.some(cat=>cat.slug===f.category.value))throw Error('Crée d’abord une catégorie.');
+     const values={title:f.title.value.trim(),category:f.category.value,points:Number(f.points.value),description:f.description.value.trim()};
+     if(f.subjectId.value)await updateSubject(f.subjectId.value,values);
+     else await createSubject({...values,contest_id:c.id,sort_order:Math.max(-1,...state.subjects.filter(s=>s.category===values.category).map(x=>x.sort_order||0))+1});
+     await fetchData();state.adminSelectedCategory=values.category;render();notify('Sujet enregistré');
+   }catch(e){notify(e.message,true);}};
+ }
  document.querySelector('#importCsv').onclick=async()=>{const file=document.querySelector('#csvImport').files[0];if(!file)return notify('Choisis un CSV.',true);try{const input=await file.text();const lines=input.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());const separator=(lines[0].includes(';')?';':',');const parse=line=>{const out=[];let current='',quote=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(quote&&line[i+1]==='"'){current+='"';i++;}else quote=!quote;}else if(ch===separator&&!quote){out.push(current.trim());current='';}else current+=ch;}out.push(current.trim());return out;};const header=parse(lines.shift()).map(x=>x.toLowerCase());const required=['category','title','points'];if(!required.every(x=>header.includes(x)))throw Error('En-têtes attendus : category;title;points;description');const items=lines.map((line,i)=>{const a=parse(line);const get=key=>a[header.indexOf(key)]||'';const rawCategory=get('category').trim(),matchingCategory=state.categories.find(c=>c.slug===rawCategory.toLowerCase()||c.name.toLowerCase()===rawCategory.toLowerCase()),category=matchingCategory?.slug,points=Number(get('points')),title=get('title');if(!matchingCategory||!title||!Number.isInteger(points)||points<1||points>10)throw Error('Ligne '+(i+2)+' invalide');return {contest_id:c.id,category,title,points,description:get('description'),sort_order:state.subjects.length+i};});if(!items.length)throw Error('Aucun sujet trouvé');if(!confirm(`Importer ${items.length} sujets ? Les intitulés déjà présents seront refusés.`))return;await importSubjects(items);await fetchData();render();notify(items.length+' sujets importés');}catch(e){notify(e.message,true);}};
- document.querySelectorAll('[data-edit-sub]').forEach(b=>b.onclick=()=>{const s=state.subjects.find(x=>x.id===b.dataset.editSub);form.subjectId.value=s.id;form.title.value=s.title;form.category.value=s.category;form.points.value=s.points;form.description.value=s.description||'';document.querySelector('#saveSubject').textContent='Enregistrer les modifications';form.scrollIntoView({behavior:'smooth'});});
+ document.querySelectorAll('[data-edit-sub]').forEach(b=>b.onclick=()=>{const s=state.subjects.find(x=>x.id===b.dataset.editSub);if(!form||!s)return;form.subjectId.value=s.id;form.title.value=s.title;form.category.value=s.category;form.points.value=s.points;form.description.value=s.description||'';document.querySelector('#saveSubject').textContent='Enregistrer les modifications';form.scrollIntoView({behavior:'smooth'});});
  document.querySelectorAll('[data-del-sub]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer définitivement ce sujet ? (Impossible s’il possède des photos.)'))return;try{await deleteSubject(b.dataset.delSub);await fetchData();render();notify('Sujet supprimé');}catch(e){notify(e.message,true);}});
+ // Réordonnancement avec poignée, compatible souris et tactile.
+ attachSortable(document.querySelector('#categoryList'),'data-cat-row','[data-drag-cat]',async ids=>{
+   await reorderCategories(c.id,ids);
+ });
+ attachSortable(document.querySelector('#subjectList'),'data-sub-row','[data-drag-sub]',async ids=>{
+   await reorderSubjects(c.id,state.adminSelectedCategory,ids);
+ });
  document.querySelectorAll('[data-role]').forEach(b=>b.onclick=async()=>{const m=state.members.find(x=>x.user_id===b.dataset.role);if(!confirm(`Changer le rôle de ${m.nickname} ?`))return;try{await changeMemberRole(c.id,m.user_id,m.role==='admin'?'player':'admin');await fetchData();render();notify('Rôle modifié');}catch(e){notify(e.message,true);}});
  document.querySelectorAll('[data-kick]').forEach(b=>b.onclick=async()=>{const m=state.members.find(x=>x.user_id===b.dataset.kick);if(!confirm(`Retirer ${m.nickname} ? Ses photos et votes seront supprimés définitivement.`))return;try{const paths=state.submissions.filter(s=>s.user_id===m.user_id).map(s=>s.storage_path).filter(Boolean);if(paths.length)await removeMemberPhotos(paths);await removeMember(c.id,m.user_id);await fetchData();render();notify('Joueur retiré');}catch(e){notify('Suppression partielle possible : '+e.message,true);}});
+}
+function attachSortable(list,attribute,handleSelector,save){
+ if(!list||list.querySelectorAll('['+attribute+']').length<2)return;
+ let dragging=null,startY=0,moved=false,originOrder=[];
+ const rows=()=>[...list.querySelectorAll('['+attribute+']')];
+ const ids=()=>rows().map(row=>row.getAttribute(attribute));
+ list.addEventListener('pointerdown',event=>{
+   const handle=event.target.closest(handleSelector);
+   if(!handle)return;
+   dragging=handle.closest('['+attribute+']');if(!dragging)return;
+   startY=event.clientY;moved=false;originOrder=ids();
+   handle.setPointerCapture(event.pointerId);
+   dragging.classList.add('dragging');
+   event.preventDefault();
+ });
+ list.addEventListener('pointermove',event=>{
+   if(!dragging)return;
+   if(Math.abs(event.clientY-startY)>5)moved=true;
+   if(!moved)return;
+   const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('['+attribute+']');
+   if(!target||target===dragging||target.parentElement!==list)return;
+   const mid=target.getBoundingClientRect().top+target.offsetHeight/2;
+   list.insertBefore(dragging,event.clientY<mid?target:target.nextSibling);
+ });
+ const done=async()=>{
+   if(!dragging)return;
+   dragging.classList.remove('dragging');dragging=null;
+   const next=ids();if(!moved||next.every((id,i)=>id===originOrder[i]))return;
+   list.classList.add('saving-order');
+   try{await save(next);await fetchData();render();notify('Nouvel ordre enregistré');}
+   catch(error){notify('Ordre non enregistré : '+error.message,true);await refresh();}
+   finally{list.classList.remove('saving-order');}
+ };
+ list.addEventListener('pointerup',done);
+ list.addEventListener('pointercancel',()=>{if(dragging){dragging.classList.remove('dragging');dragging=null;render();}});
 }
 function renderLogin(){app.innerHTML=`<div class="authbox"><div class="brand-icon">📷</div><h1>Chasse Photo</h1><p>Connecte-toi avec ton email et ton mot de passe. Le pseudo est choisi dans chaque partie.</p><form id="login"><label>Email</label><input type="email" name="email" required autocomplete="email"/><label>Mot de passe</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/><button class="primary wide" name="mode" value="login">Se connecter</button><button class="ghost wide" name="mode" value="signup">Créer un compte</button></form><p class="muted">Selon ta configuration Supabase, une confirmation d'email peut être nécessaire à la première inscription.</p></div>`;
  app.querySelector('#login').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,submit=e.submitter;try{const mode=submit?.value||'login';if(mode==='signup'){const res=await signUp(f.email.value,f.password.value);if(!res.session)notify('Compte créé : confirme ton email si demandé.');else{await openLoggedIn();}}else{await signIn(f.email.value,f.password.value);await openLoggedIn();}}catch(err){notify(err.message,true);}};

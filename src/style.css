@@ -16,3 +16,27 @@
 .lobby{width:min(580px,calc(100% - 32px));margin-top:30px}
 .lobby h2{font:700 19px Outfit,sans-serif;margin:30px 0 0}
 @media(max-width:600px){.admin-line{align-items:flex-start;flex-direction:column}.admin-line>div:last-child{justify-content:flex-start}.admin-panel{padding:14px}}
+
+/* Administration v4 — catégories et sujets réordonnables */
+.category-name-field{display:flex;align-items:stretch;gap:10px;max-width:570px;min-width:0}
+.category-name-field>input[name="categoryName"]{flex:1;min-width:0}
+.emoji-control{position:relative;flex:0 0 auto}
+.emoji-trigger{font-size:26px;min-width:54px;height:49px;line-height:1;border:1px solid #587492;border-radius:10px;background:#102036;color:#fff}
+.emoji-popover{position:absolute;top:calc(100% + 8px);left:0;z-index:25;background:#fff;border-radius:12px;padding:5px;box-shadow:0 12px 40px #0008;max-width:min(350px,calc(100vw - 42px))}
+.emoji-popover[hidden]{display:none}
+.emoji-popover emoji-picker{width:min(330px,calc(100vw - 56px));height:340px;--background:#fff;--border-color:transparent}
+.form-buttons{display:flex;gap:10px;flex-wrap:wrap}
+.sortable-row{gap:10px;min-width:0}
+.drag-handle{background:transparent;color:#9eb6cc;border:1px solid #425976;border-radius:9px;padding:8px 11px;font-size:19px;cursor:grab;touch-action:none;user-select:none;flex-shrink:0}
+.drag-handle:active{cursor:grabbing}
+.row-details{flex:1;min-width:0;text-align:left}
+.category-select{background:transparent;border:0;color:inherit;padding:5px 0;cursor:pointer;font:inherit}
+.category-select:hover strong{text-decoration:underline}
+.line-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sortable-row.dragging{background:#29435c;border:1px dashed #7ab9e5;border-radius:9px;opacity:.82;padding-left:8px;padding-right:8px}
+.sortable-row.selected-row{background:#243d56;border-radius:10px;padding-left:8px;padding-right:8px;border-left:3px solid #79b7e5}
+.sortable-list.saving-order{opacity:.55;pointer-events:none}
+.selected-category-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 17px;border-bottom:1px solid #38506b;padding-bottom:12px}
+.selected-category-heading h4{font:700 22px Outfit,sans-serif;margin:0}
+.selected-category-heading span{color:#9cbbd6;font-size:13px}
+@media(max-width:600px){.sortable-row{flex-direction:row;align-items:center;flex-wrap:wrap}.sortable-row .line-actions{width:100%;padding-left:45px;justify-content:flex-start}.emoji-popover{left:-8px}}

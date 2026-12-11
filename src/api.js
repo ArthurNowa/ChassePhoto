@@ -18,6 +18,12 @@ export async function saveContest(id,changes){return unwrap(await db.from('conte
 export async function createCategory(item){return unwrap(await db.from('categories').insert(item).select().single());}
 export async function updateCategory(contestId,slug,changes){return unwrap(await db.from('categories').update(changes).eq('contest_id',contestId).eq('slug',slug).select().single());}
 export async function deleteCategory(contestId,slug){return unwrap(await db.from('categories').delete().eq('contest_id',contestId).eq('slug',slug));}
+export async function reorderCategories(contestId,slugs){
+  return unwrap(await db.rpc('reorder_contest_categories',{p_contest_id:contestId,p_slugs:slugs}));
+}
+export async function reorderSubjects(contestId,category,ids){
+  return unwrap(await db.rpc('reorder_category_subjects',{p_contest_id:contestId,p_category:category,p_ids:ids}));
+}
 export async function importSubjects(subjects){return unwrap(await db.from('subjects').insert(subjects).select());}
 export async function createSubject(subject){return unwrap(await db.from('subjects').insert(subject).select().single());}
 export async function updateSubject(id,changes){return unwrap(await db.from('subjects').update(changes).eq('id',id).select().single());}
