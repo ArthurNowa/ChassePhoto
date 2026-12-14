@@ -168,3 +168,11 @@
 /* Authentification : lien de réinitialisation accessible sur mobile. */
 .auth-text-button{display:block;width:100%;margin-top:14px;padding:8px 10px;border:0;background:transparent;color:#a9d8fc;text-align:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:inherit;font-size:13px}
 .auth-text-button:hover,.auth-text-button:focus-visible{color:#fff}
+
+/* Champs mot de passe avec bouton afficher/masquer. */
+.password-eye-field{position:relative;display:block;width:100%;min-width:0}
+.password-eye-field input{width:100%;padding-right:46px!important;box-sizing:border-box}
+.password-eye-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:transparent!important;border:0!important;box-shadow:none!important;padding:7px 9px;color:#d0ddee;cursor:pointer;font-size:17px;line-height:1;border-radius:8px;width:39px;height:37px}
+.password-eye-toggle:hover,.password-eye-toggle:focus-visible{background:#32435a!important;outline:2px solid #76b8df;outline-offset:1px}
+.vote[aria-pressed="true"]{box-shadow:0 0 0 2px #e8c35f inset}
+.vote:disabled{opacity:.5;cursor:not-allowed}

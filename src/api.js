@@ -20,10 +20,10 @@ export async function updatePassword(password){
   return unwrap(await db.auth.updateUser({password}));
 }
 export async function joinContest(contestId,code,nickname){return unwrap(await db.rpc('join_contest',{p_contest_id:contestId,p_code:code,p_nickname:nickname}));}
-export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code,score_colors').order('created_at',{ascending:false}));}
+export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code,score_colors,vote_limit_per_subject,vote_bonus_points').order('created_at',{ascending:false}));}
 export async function createContest(name,nickname,password){return unwrap(await db.rpc('create_contest',{p_name:name,p_nickname:nickname,p_password:password}));}
 export async function joinByCode(code,password,nickname){return unwrap(await db.rpc('join_contest_by_code',{p_join_code:code,p_password:password,p_nickname:nickname}));}
-export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code,score_colors').single());}
+export async function saveContest(id,changes){return unwrap(await db.from('contests').update(changes).eq('id',id).select('id,name,status,join_code,score_colors,vote_limit_per_subject,vote_bonus_points').single());}
 export async function createCategory(item){return unwrap(await db.from('categories').insert(item).select().single());}
 export async function updateCategory(contestId,slug,changes){return unwrap(await db.from('categories').update(changes).eq('contest_id',contestId).eq('slug',slug).select().single());}
 export async function deleteCategory(contestId,slug){return unwrap(await db.from('categories').delete().eq('contest_id',contestId).eq('slug',slug));}
@@ -71,10 +71,9 @@ export async function uploadPhoto({contestId,subjectId,userId,file}){
   }
 }
 export async function votePhoto({contestId,subjectId,submissionId,userId}){
-  // Unique (contest_id, subject_id, voter_id) => change le vote plutôt que le dupliquer.
-  return unwrap(await db.from('votes').upsert({contest_id:contestId,subject_id:subjectId,submission_id:submissionId,voter_id:userId},{onConflict:'contest_id,subject_id,voter_id'}));
+  return unwrap(await db.from('votes').insert({contest_id:contestId,subject_id:subjectId,submission_id:submissionId,voter_id:userId}));
 }
-export async function removeVote({contestId,subjectId,userId}){return unwrap(await db.from('votes').delete().eq('contest_id',contestId).eq('subject_id',subjectId).eq('voter_id',userId));}
+export async function removeVote({contestId,subjectId,submissionId,userId}){return unwrap(await db.from('votes').delete().eq('contest_id',contestId).eq('subject_id',subjectId).eq('submission_id',submissionId).eq('voter_id',userId));}
 export async function signedPhoto(path){const {data,error}=await db.storage.from('contest-photos').createSignedUrl(path,3600);if(error)throw error;return data.signedUrl;}
 export async function removeSubmission(item){
   // Suppression en base d'abord ; la photo reste dans le stockage si l'utilisateur ferme la page au milieu.

@@ -11,6 +11,8 @@ const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:
 // Palette propre à chaque partie ; les valeurs sont des couleurs CSS hexadécimales.
 const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:'#F49A44',5:'#E76665'});
 const pointColors=()=>({...DEFAULT_POINT_COLORS,...(state.contest?.score_colors||{})});
+const voteLimit=()=>Number(state.contest?.vote_limit_per_subject??1);
+const voteBonus=()=>Number(state.contest?.vote_bonus_points??2);
 function pointBadge(value){
  const points=Number(value);
  const candidate=pointColors()[points];
@@ -169,9 +171,15 @@ function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)re
  app.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Supprimer cette photo ? Les votes associés disparaîtront.'))return;
  try{const item=state.submissions.find(s=>s.id===b.dataset.delete);if(state.demo){state.submissions=state.submissions.filter(s=>s.id!==item.id);state.votes=state.votes.filter(v=>v.submission_id!==item.id);if(item.image_url?.startsWith('blob:'))URL.revokeObjectURL(item.image_url);}
  else{await removeSubmission(item);await fetchData();}notify('Photo supprimée.');render();}catch(e){notify(e.message,true);}});}
-function galleryCard(s){const member=state.members.find(m=>m.user_id===s.user_id);const myVote=state.votes.find(v=>v.subject_id===s.subject_id&&v.voter_id===state.userId);
- const selected=myVote?.submission_id===s.id, own=s.user_id===state.userId;
- return `<div class="photo-card"><div class="photo-box">${state.images[s.id]||s.image_url?`<img loading="lazy" src="${esc(state.images[s.id]||s.image_url)}" alt="Photo participante"/>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" ${own?'disabled title="Pas de vote sur sa propre photo"':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;}
+function galleryCard(s){
+ const member=state.members.find(m=>m.user_id===s.user_id);
+ const selected=state.votes.some(v=>v.submission_id===s.id&&v.voter_id===state.userId);
+ const own=s.user_id===state.userId;
+ const limit=voteLimit(),used=state.votes.filter(v=>v.subject_id===s.subject_id&&v.voter_id===state.userId).length;
+ const blocked=own||(!selected&&used>=limit);
+ const title=own?'Impossible de voter pour sa propre photo':blocked?`Tu as utilisé tes ${limit} vote(s) pour ce sujet`:selected?'Retirer mon vote':'Voter pour cette photo';
+ return `<div class="photo-card"><div class="photo-box">${state.images[s.id]||s.image_url?`<img loading="lazy" src="${esc(state.images[s.id]||s.image_url)}" alt="Photo participante"/>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" aria-pressed="${selected}" title="${esc(title)}" ${blocked?'disabled':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;
+}
 function renderGallery(){
  const valid=state.submissions.filter(s=>s.status==='accepted');
  const ownFoundIds=ownFound();
@@ -203,7 +211,8 @@ function renderGallery(){
   });
  const cats=[['all','Toutes'],...orderedCats.map(c=>[c.slug,c.emoji+' '+c.name])];
  const photoCount=groups.reduce((sum,g)=>sum+g.photos.length,0);
- const cardGroup=g=>`<section class="gallery-group"><div class="group-head"><h3>${esc(g.title)} ${pointBadge(g.points)}</h3><span>${g.photos.length} photo${g.photos.length>1?'s':''} · ${new Set(g.photos.map(p=>p.user_id)).size} joueur(s)</span></div><div class="photo-grid">${g.photos.map(galleryCard).join('')}</div></section>`;
+ const voteNotice=`${voteLimit()} vote${voteLimit()>1?'s':''} maximum par joueur et par sujet · ${voteBonus()} point${voteBonus()>1?'s':''} de bonus pour la photo gagnante (sans égalité)`;
+ const cardGroup=g=>`<section class="gallery-group"><div class="group-head"><h3>${esc(g.title)} ${pointBadge(g.points)}</h3><span>${g.photos.length} photo${g.photos.length>1?'s':''} · ${new Set(g.photos.map(p=>p.user_id)).size} joueur(s) · Mes votes : ${state.votes.filter(v=>v.subject_id===g.id&&v.voter_id===state.userId).length}/${voteLimit()}</span></div><div class="photo-grid">${g.photos.map(galleryCard).join('')}</div></section>`;
  let content='';
  if(state.gallerySort==='category'){
   const slugs=[...orderedCats.map(c=>c.slug),...new Set(groups.map(g=>g.category).filter(slug=>!orderedCats.some(c=>c.slug===slug)))];
@@ -211,7 +220,7 @@ function renderGallery(){
    return `<section class="gallery-category"><div class="gallery-category-head"><h3>${esc(categoryEmoji(slug))} ${esc(categoryLabel(slug))}</h3><span>${items.length} sujets · ${items.reduce((n,g)=>n+g.photos.length,0)} photos</span></div><div class="gallery-category-body">${items.map(cardGroup).join('')}</div></section>`;
   }).join('');
  }else content=groups.map(g=>`<div class="gallery-flat-group"><div class="gallery-subject-category">${esc(categoryEmoji(g.category))} ${esc(categoryLabel(g.category))}</div>${cardGroup(g)}</div>`).join('');
- mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Seules les photos validées sont visibles. Une étoile par personne et par sujet, sans voter sur sa propre photo.</p></div><span class="count">${valid.length} photos validées</span></div>
+ mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Seules les photos validées sont visibles. ${esc(voteNotice)}. Impossible de voter pour ses propres photos.</p></div><span class="count">${valid.length} photos validées</span></div>
  <section class="hunt-controls gallery-controls" aria-label="Filtres de la galerie">
  <div class="hunt-category-filter"><strong>Catégories</strong><div class="chips">${cats.map(([k,label])=>`<button type="button" data-gallery-cat="${esc(k)}" class="chip ${state.galleryCategory===k?'chosen':''}" aria-pressed="${state.galleryCategory===k}">${esc(label)}</button>`).join('')}</div></div>
  <div class="hunt-control-grid gallery-control-grid">
@@ -235,10 +244,26 @@ function renderGallery(){
   input.oninput=e=>{state[id]=e.target.value;const scroll=window.scrollY;render();const again=app.querySelector('#'+id);if(again)again.focus();window.scrollTo(0,scroll);};
  }
  app.querySelector('#resetGalleryFilters').onclick=()=>{Object.assign(state,{galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'});render();};
- app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{const sub=state.submissions.find(s=>s.id===b.dataset.vote);const old=state.votes.find(v=>v.subject_id===sub.subject_id&&v.voter_id===state.userId);try{
- if(state.demo){state.votes=state.votes.filter(v=>!(v.subject_id===sub.subject_id&&v.voter_id===state.userId));if(old?.submission_id!==sub.id)state.votes.push({id:crypto.randomUUID(),contest_id:'demo',subject_id:sub.subject_id,submission_id:sub.id,voter_id:state.userId});}
- else{if(old?.submission_id===sub.id)await removeVote({contestId:state.contest.id,subjectId:sub.subject_id,userId:state.userId});else await votePhoto({contestId:state.contest.id,subjectId:sub.subject_id,submissionId:sub.id,userId:state.userId});await fetchData();}
- render();}catch(e){notify(e.message,true);}});
+ app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{
+  const sub=state.submissions.find(s=>s.id===b.dataset.vote);
+  if(!sub||sub.status!=='accepted')return;
+  const mine=state.votes.find(v=>v.submission_id===sub.id&&v.voter_id===state.userId);
+  const used=state.votes.filter(v=>v.subject_id===sub.subject_id&&v.voter_id===state.userId).length;
+  if(!mine&&used>=voteLimit()){notify('Tu as atteint le maximum de votes pour ce sujet.',true);return;}
+  if(sub.user_id===state.userId){notify('Tu ne peux pas voter pour ta propre photo.',true);return;}
+  b.disabled=true;
+  try{
+   if(state.demo){
+    if(mine)state.votes=state.votes.filter(v=>v.id!==mine.id);
+    else state.votes.push({id:crypto.randomUUID(),contest_id:'demo',subject_id:sub.subject_id,submission_id:sub.id,voter_id:state.userId});
+   }else{
+    if(mine)await removeVote({contestId:state.contest.id,subjectId:sub.subject_id,submissionId:sub.id,userId:state.userId});
+    else await votePhoto({contestId:state.contest.id,subjectId:sub.subject_id,submissionId:sub.id,userId:state.userId});
+    await fetchData();
+   }
+   render();
+  }catch(e){b.disabled=false;notify('Vote impossible : '+e.message,true);}
+ });
  if(!state.demo)hydratePhotos();}
 const failedPhotoLoads=new Set();
 let photoHydrationActive=false;
@@ -299,7 +324,7 @@ function renderPhotoReview(){
  });
  if(!state.demo)hydratePhotos();
 }
-function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+2 en cas de victoire sans égalité et avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div><div class="note">Le bonus Hall of Fame (+5 / +5) et l'arbitrage manuel sont prévus pour une prochaine étape. Les égalités de votes ne donnent pas automatiquement de bonus.</div>`);}
+function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+${voteBonus()} en cas de victoire sans égalité et avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div><div class="note">Le bonus Hall of Fame (+5 / +5) et l'arbitrage manuel sont prévus pour une prochaine étape. Les égalités de votes ne donnent pas automatiquement de bonus.</div>`);}
 function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();stopLiveSync();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{stopLiveSync();state.contest=null;render();});}
 function renderAdmin(){
  if(!isAdmin()){state.tab='hunt';render();return;}
@@ -311,6 +336,9 @@ function renderAdmin(){
  mainTemplate(`<div class="sectionhead"><div><h2>${state.tab==='content'?'Contenu':'Administration'}</h2><p>${state.tab==='content'?'Gère les catégories, les sujets et leurs barèmes.':'Gère les accès, les paramètres, les joueurs et les imports.'}</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
  <section class="admin-panel" data-section="admin"><h3>🔗 Partager la partie</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
  <section class="admin-panel" data-section="admin"><h3>⚙️ Paramètres de la partie</h3><form id="contestSettings" class="admin-form"><label>Nom</label><input name="name" value="${esc(c.name)}" required minlength="3" maxlength="80"/><label>État</label><select name="status"><option value="draft" ${c.status==='draft'?'selected':''}>Brouillon (inscriptions fermées)</option><option value="open" ${c.status==='open'?'selected':''}>Ouverte (photos et votes actifs)</option><option value="closed" ${c.status==='closed'?'selected':''}>Terminée (lecture seule)</option></select><button class="primary">Enregistrer</button></form><form id="passwordSettings" class="admin-form"><label>Modifier le mot de passe d'invitation</label><input type="password" name="password" placeholder="Vide = aucun mot de passe"/><button class="ghost">Définir / retirer le mot de passe</button></form></section>
+ <section class="admin-panel" data-section="admin"><h3>⭐ Règles des votes</h3>
+ <p class="muted">Pour chaque sujet, un joueur peut soutenir plusieurs photos différentes, mais jamais la sienne. Une photo ne peut recevoir qu’un vote par joueur. Le bonus est attribué au seul cliché gagnant, si au moins deux joueurs ont des clichés validés et qu’il n’y a pas d’égalité.</p>
+ <form id="voteSettings" class="admin-form"><label>Nombre maximum de votes par joueur et par sujet</label><input type="number" name="vote_limit_per_subject" min="1" max="20" step="1" value="${voteLimit()}" required/><label>Bonus en points pour la photo gagnante</label><input type="number" name="vote_bonus_points" min="0" max="100" step="1" value="${voteBonus()}" required/><button class="primary">Enregistrer les règles de vote</button></form></section>
  <section class="admin-panel" data-section="admin"><h3>🎨 Couleurs des barèmes</h3>
  <p class="muted">Personnalise les couleurs affichées pour les sujets de 1 à 5 points. Le réglage est partagé avec tous les joueurs de cette partie.</p>
  <form id="pointColorsForm" class="admin-form point-colors-form"><div class="point-colors-grid">${[1,2,3,4,5].map(points=>`<label class="point-color-setting"><span>${pointBadge(points)}</span><input type="color" name="color${points}" value="${esc(pointColors()[points])}" aria-label="Couleur pour ${points} point${points>1?'s':''}"/></label>`).join('')}</div><div class="form-buttons"><button type="submit" class="primary">Enregistrer les couleurs</button><button type="button" class="ghost" id="resetPointColors">Rétablir les couleurs par défaut</button></div></form></section>
@@ -329,6 +357,17 @@ function renderAdmin(){
  document.querySelector('#copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);notify('Code copié !');}catch{notify('Sélectionne le code et copie-le manuellement.',true);}};
  document.querySelector('#rotateCode').onclick=async()=>{if(!confirm('L’ancien code ne fonctionnera plus. Continuer ?'))return;try{await rotateContestCode(c.id);await getAllContests();await fetchData();render();notify('Nouveau code généré');}catch(e){notify(e.message,true);}};
  document.querySelector('#contestSettings').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const next=f.status.value;if(next==='closed'&&!confirm('Clôturer : les joueurs ne pourront plus envoyer ni voter. Continuer ?'))return;await saveContest(c.id,{name:f.elements.namedItem('name').value.trim(),status:next});await getAllContests();await fetchData();render();notify('Partie mise à jour');}catch(e){notify(e.message,true);}};
+ document.querySelector('#voteSettings').onsubmit=async e=>{
+  e.preventDefault();const f=e.currentTarget;
+  const limit=Number(f.elements.namedItem('vote_limit_per_subject').value);
+  const bonus=Number(f.elements.namedItem('vote_bonus_points').value);
+  if(!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(bonus)||bonus<0||bonus>100){notify('Valeurs de vote invalides.',true);return;}
+  try{
+   if(state.demo){state.contest={...state.contest,vote_limit_per_subject:limit,vote_bonus_points:bonus};}
+   else{await saveContest(c.id,{vote_limit_per_subject:limit,vote_bonus_points:bonus});await getAllContests();await fetchData();}
+   render();notify('Règles de vote enregistrées.');
+  }catch(err){notify('Règles non enregistrées : '+err.message,true);}
+ };
  document.querySelector('#passwordSettings').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;if(!f.password.value&&!confirm('Supprimer le mot de passe de la partie ?'))return;try{await setContestPassword(c.id,f.password.value);f.reset();notify('Mot de passe d’invitation mis à jour');}catch(e){notify(e.message,true);}};
  const pointColorsForm=document.querySelector('#pointColorsForm');
  const savePointColors=async colors=>{
@@ -664,11 +703,14 @@ async function syncLiveData(){
  if(state.busy){liveAgain=true;return;}
  liveLoading=true;
  try{
-  const data=await loadContest(id);
+  const [data,contests]=await Promise.all([loadContest(id),loadContests()]);
   if(!state.contest||state.contest.id!==id||!state.session)return;
-  const changed=trackedKeys.some(key=>JSON.stringify(state[key])!==JSON.stringify(data[key]));
+  const latestContest=contests.find(c=>c.id===id);
+  const changed=trackedKeys.some(key=>JSON.stringify(state[key])!==JSON.stringify(data[key])) || JSON.stringify(state.contest)!==JSON.stringify(latestContest);
   if(changed){
    Object.assign(state,data);
+   state.contests=contests;
+   if(latestContest)state.contest=latestContest;
    liveQueuedRender=true;
    renderLiveIfPossible();
   }
@@ -719,3 +761,25 @@ async function start(){
  render();
 }
 start();
+
+// Bouton œil accessible sur tous les formulaires de mot de passe (connexion, récupération et invitations).
+// Les formulaires sont recréés fréquemment ; l'observateur applique le bouton aux nouveaux champs.
+function enhancePasswordInputs(root=document){
+ root.querySelectorAll('input[type="password"]:not([data-eye-ready])').forEach(input=>{
+  input.dataset.eyeReady='1';
+  const wrapper=document.createElement('span');wrapper.className='password-eye-field';
+  input.parentNode.insertBefore(wrapper,input);wrapper.appendChild(input);
+  const eye=document.createElement('button');eye.type='button';eye.className='password-eye-toggle';
+  eye.setAttribute('aria-label','Afficher le mot de passe');eye.setAttribute('aria-pressed','false');
+  eye.textContent='👁';eye.title='Afficher le mot de passe';wrapper.appendChild(eye);
+  eye.onclick=()=>{
+   const visible=input.type==='password';input.type=visible?'text':'password';
+   eye.setAttribute('aria-label',visible?'Masquer le mot de passe':'Afficher le mot de passe');
+   eye.setAttribute('aria-pressed',String(visible));eye.title=eye.getAttribute('aria-label');
+   eye.textContent=visible?'🙈':'👁';
+  };
+ });
+}
+const eyeObserver=new MutationObserver(()=>enhancePasswordInputs(app));
+eyeObserver.observe(app,{childList:true,subtree:true});
+enhancePasswordInputs(app);

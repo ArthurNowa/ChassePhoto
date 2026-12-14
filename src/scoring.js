@@ -1,5 +1,6 @@
 /** Pure score functions. Source of truth: accepted submissions and votes. */
-export function calculateScores({subjects, submissions, votes, members}) {
+export function calculateScores({subjects, submissions, votes, members, contest}) {
+  const bonusPoints = Math.max(0, Number(contest?.vote_bonus_points ?? 2));
   const eligible = submissions.filter(s => s.status === 'accepted');
   const validIds = new Set(eligible.map(s => s.id));
   const cleanVotes = votes.filter(v => validIds.has(v.submission_id));
@@ -13,7 +14,7 @@ export function calculateScores({subjects, submissions, votes, members}) {
     if (!best) continue;
     const winners = group.filter(s => counts.get(s.id) === best);
     // Pas de bonus en cas d'égalité, jusqu'à départage explicite.
-    if (winners.length === 1) bonuses.set(winners[0].id, 2);
+    if (winners.length === 1) bonuses.set(winners[0].id, bonusPoints);
   }
   return members.map(member => {
     const own = eligible.filter(s => s.user_id === member.user_id);
