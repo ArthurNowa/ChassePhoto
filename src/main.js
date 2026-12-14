@@ -13,6 +13,7 @@ const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:
 const pointColors=()=>({...DEFAULT_POINT_COLORS,...(state.contest?.score_colors||{})});
 const voteLimit=()=>Number(state.contest?.vote_limit_per_subject??1);
 const voteBonus=()=>Number(state.contest?.vote_bonus_points??2);
+const voteTieBonus=()=>Number(state.contest?.vote_tie_bonus_points??0);
 function pointBadge(value){
  const points=Number(value);
  const candidate=pointColors()[points];
@@ -211,7 +212,7 @@ function renderGallery(){
   });
  const cats=[['all','Toutes'],...orderedCats.map(c=>[c.slug,c.emoji+' '+c.name])];
  const photoCount=groups.reduce((sum,g)=>sum+g.photos.length,0);
- const voteNotice=`${voteLimit()} vote${voteLimit()>1?'s':''} maximum par joueur et par sujet · ${voteBonus()} point${voteBonus()>1?'s':''} de bonus pour la photo gagnante (sans égalité)`;
+ const voteNotice=`${voteLimit()} vote${voteLimit()>1?'s':''} maximum par joueur et par sujet · ${voteBonus()} point${voteBonus()>1?'s':''} de bonus pour la photo gagnante · ${voteTieBonus()} point${voteTieBonus()>1?'s':''} par auteur en cas d’égalité en tête`;
  const cardGroup=g=>`<section class="gallery-group"><div class="group-head"><h3>${esc(g.title)} ${pointBadge(g.points)}</h3><span>${g.photos.length} photo${g.photos.length>1?'s':''} · ${new Set(g.photos.map(p=>p.user_id)).size} joueur(s) · Mes votes : ${state.votes.filter(v=>v.subject_id===g.id&&v.voter_id===state.userId).length}/${voteLimit()}</span></div><div class="photo-grid">${g.photos.map(galleryCard).join('')}</div></section>`;
  let content='';
  if(state.gallerySort==='category'){
@@ -324,7 +325,7 @@ function renderPhotoReview(){
  });
  if(!state.demo)hydratePhotos();
 }
-function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+${voteBonus()} en cas de victoire sans égalité et avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div><div class="note">Le bonus Hall of Fame (+5 / +5) et l'arbitrage manuel sont prévus pour une prochaine étape. Les égalités de votes ne donnent pas automatiquement de bonus.</div>`);}
+function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+${voteBonus()} pour la victoire unique, +${voteTieBonus()} par auteur ex æquo en tête, avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div>`);}
 function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();stopLiveSync();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{stopLiveSync();state.contest=null;render();});}
 function renderAdmin(){
  if(!isAdmin()){state.tab='hunt';render();return;}
@@ -337,8 +338,8 @@ function renderAdmin(){
  <section class="admin-panel" data-section="admin"><h3>🔗 Partager la partie</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
  <section class="admin-panel" data-section="admin"><h3>⚙️ Paramètres de la partie</h3><form id="contestSettings" class="admin-form"><label>Nom</label><input name="name" value="${esc(c.name)}" required minlength="3" maxlength="80"/><label>État</label><select name="status"><option value="draft" ${c.status==='draft'?'selected':''}>Brouillon (inscriptions fermées)</option><option value="open" ${c.status==='open'?'selected':''}>Ouverte (photos et votes actifs)</option><option value="closed" ${c.status==='closed'?'selected':''}>Terminée (lecture seule)</option></select><button class="primary">Enregistrer</button></form><form id="passwordSettings" class="admin-form"><label>Modifier le mot de passe d'invitation</label><input type="password" name="password" placeholder="Vide = aucun mot de passe"/><button class="ghost">Définir / retirer le mot de passe</button></form></section>
  <section class="admin-panel" data-section="admin"><h3>⭐ Règles des votes</h3>
- <p class="muted">Pour chaque sujet, un joueur peut soutenir plusieurs photos différentes, mais jamais la sienne. Une photo ne peut recevoir qu’un vote par joueur. Le bonus est attribué au seul cliché gagnant, si au moins deux joueurs ont des clichés validés et qu’il n’y a pas d’égalité.</p>
- <form id="voteSettings" class="admin-form"><label>Nombre maximum de votes par joueur et par sujet</label><input type="number" name="vote_limit_per_subject" min="1" max="20" step="1" value="${voteLimit()}" required/><label>Bonus en points pour la photo gagnante</label><input type="number" name="vote_bonus_points" min="0" max="100" step="1" value="${voteBonus()}" required/><button class="primary">Enregistrer les règles de vote</button></form></section>
+ <p class="muted">Pour chaque sujet, un joueur peut soutenir plusieurs photos différentes, mais jamais la sienne. Une photo ne peut recevoir qu’un vote par joueur. Le bonus de victoire revient au seul cliché premier. En cas d’égalité en tête, les auteurs ex æquo reçoivent le bonus d’égalité défini ci-dessous. Dans les deux cas, deux participants distincts doivent avoir des photos validées et au moins un vote doit être exprimé.</p>
+ <form id="voteSettings" class="admin-form"><label>Nombre maximum de votes par joueur et par sujet</label><input type="number" name="vote_limit_per_subject" min="1" max="20" step="1" value="${voteLimit()}" required/><label>Bonus en points pour la photo gagnante</label><input type="number" name="vote_bonus_points" min="0" max="100" step="1" value="${voteBonus()}" required/><label>Bonus par joueur en cas d’égalité en tête</label><input type="number" name="vote_tie_bonus_points" min="0" max="100" step="1" value="${voteTieBonus()}" required/><button class="primary">Enregistrer les règles de vote</button></form></section>
  <section class="admin-panel" data-section="admin"><h3>🎨 Couleurs des barèmes</h3>
  <p class="muted">Personnalise les couleurs affichées pour les sujets de 1 à 5 points. Le réglage est partagé avec tous les joueurs de cette partie.</p>
  <form id="pointColorsForm" class="admin-form point-colors-form"><div class="point-colors-grid">${[1,2,3,4,5].map(points=>`<label class="point-color-setting"><span>${pointBadge(points)}</span><input type="color" name="color${points}" value="${esc(pointColors()[points])}" aria-label="Couleur pour ${points} point${points>1?'s':''}"/></label>`).join('')}</div><div class="form-buttons"><button type="submit" class="primary">Enregistrer les couleurs</button><button type="button" class="ghost" id="resetPointColors">Rétablir les couleurs par défaut</button></div></form></section>
@@ -361,10 +362,11 @@ function renderAdmin(){
   e.preventDefault();const f=e.currentTarget;
   const limit=Number(f.elements.namedItem('vote_limit_per_subject').value);
   const bonus=Number(f.elements.namedItem('vote_bonus_points').value);
-  if(!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(bonus)||bonus<0||bonus>100){notify('Valeurs de vote invalides.',true);return;}
+  const tieBonus=Number(f.elements.namedItem('vote_tie_bonus_points').value);
+  if(!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(bonus)||bonus<0||bonus>100||!Number.isInteger(tieBonus)||tieBonus<0||tieBonus>100){notify('Valeurs de vote invalides.',true);return;}
   try{
-   if(state.demo){state.contest={...state.contest,vote_limit_per_subject:limit,vote_bonus_points:bonus};}
-   else{await saveContest(c.id,{vote_limit_per_subject:limit,vote_bonus_points:bonus});await getAllContests();await fetchData();}
+   if(state.demo){state.contest={...state.contest,vote_limit_per_subject:limit,vote_bonus_points:bonus,vote_tie_bonus_points:tieBonus};}
+   else{await saveContest(c.id,{vote_limit_per_subject:limit,vote_bonus_points:bonus,vote_tie_bonus_points:tieBonus});await getAllContests();await fetchData();}
    render();notify('Règles de vote enregistrées.');
   }catch(err){notify('Règles non enregistrées : '+err.message,true);}
  };
