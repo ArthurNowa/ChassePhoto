@@ -138,3 +138,33 @@
 .review-reject{background:#682d35;color:#ffe0e4;border-color:#ae5d66!important}
 .ownitem>span{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 @media(max-width:700px){.review-filters{grid-template-columns:1fr}.review-card{grid-template-columns:1fr}.review-photo{max-height:350px}.review-photo img{object-fit:contain}}
+
+/* v9 — aperçu compact de la chasse et galerie filtrable */
+.hunt-photo-cell{white-space:nowrap;min-width:106px}
+.hunt-photo-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px}
+.hunt-photo-actions .hunt-add{min-width:56px;font-weight:750;text-align:center}
+.hunt-photo-actions .hunt-add:not(:has(+ .hunt-thumb)){font-size:19px;min-width:36px;padding:4px 10px}
+.hunt-thumb{width:37px;height:37px;min-width:37px;display:grid;place-items:center;overflow:hidden;padding:0;border:1px solid #587b9d;border-radius:7px;background:#23374c;color:#b8cce1}
+.hunt-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.hunt-thumb:hover,.hunt-thumb:focus-visible{outline:2px solid #7bbbe3;outline-offset:1px}
+.my-photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}
+.my-photo-card{overflow:hidden;border:1px solid #3c526d;border-radius:12px;background:#142236;min-width:0}
+.my-photo-preview{height:150px;background:#101b2a;display:grid;place-items:center}
+.my-photo-preview img{max-width:100%;height:100%;width:100%;object-fit:contain}
+.my-photo-info{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:11px}
+.my-photo-info .ghost{width:100%}
+.gallery-control-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gallery-category{border:1px solid #334d69;background:#142238;border-radius:16px;overflow:hidden}
+.gallery-category-head{padding:15px 19px;background:#203650;border-bottom:1px solid #3a526e;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.gallery-category-head h3{margin:0;font:700 19px Outfit,sans-serif}
+.gallery-category-head span,.gallery-subject-category{font-size:12px;color:#b1c8df}
+.gallery-category-body{padding:15px;display:grid;gap:14px}
+.gallery-category-body .gallery-group{margin:0}
+.gallery-flat-group{display:grid;gap:7px}
+.gallery-subject-category{margin-left:7px}
+@media(max-width:850px){.gallery-control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.hunt-photo-cell{min-width:90px}.hunt-photo-actions{gap:5px}.hunt-photo-actions .hunt-add{min-width:48px;padding:6px 7px;font-size:12px}.hunt-thumb{width:32px;height:32px;min-width:32px}.gallery-control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery-category-body{padding:10px}.gallery-category-head{padding:12px}}
+
+/* Authentification : lien de réinitialisation accessible sur mobile. */
+.auth-text-button{display:block;width:100%;margin-top:14px;padding:8px 10px;border:0;background:transparent;color:#a9d8fc;text-align:center;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:inherit;font-size:13px}
+.auth-text-button:hover,.auth-text-button:focus-visible{color:#fff}

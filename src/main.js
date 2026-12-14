@@ -1,9 +1,13 @@
-import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission} from './api.js';
+import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission,requestPasswordReset,updatePassword} from './api.js';
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
 const app=document.querySelector('#app');
-const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest'};
+// Marqueur conservé pendant le retour depuis le lien Supabase (avant toute navigation).
+let passwordRecovery= new URLSearchParams(location.search).get('reset-password')==='1';
+let authRequestBusy=false;
+
+const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest',galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'};
 // Palette propre à chaque partie ; les valeurs sont des couleurs CSS hexadécimales.
 const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:'#F49A44',5:'#E76665'});
 const pointColors=()=>({...DEFAULT_POINT_COLORS,...(state.contest?.score_colors||{})});
@@ -22,6 +26,9 @@ const categoryLabel=slug=>categoryInfo(slug)?.name||slug;
 const categoryEmoji=slug=>categoryInfo(slug)?.emoji||'📷';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ownFound=()=>new Set(state.submissions.filter(s=>s.user_id===state.userId&&s.status==='accepted').map(s=>s.subject_id));
+const ownPrimaryPhoto=id=>state.submissions.filter(s=>s.subject_id===id&&s.user_id===state.userId)
+ .sort((a,b)=>({accepted:0,pending:1,rejected:2}[a.status]??3)-({accepted:0,pending:1,rejected:2}[b.status]??3)||new Date(b.created_at)-new Date(a.created_at))[0]||null;
+const photoSrc=s=>s?(state.images[s.id]||s.image_url||''):'';
 const ownSubjectStatus=(id)=>{
  const own=state.submissions.filter(s=>s.user_id===state.userId&&s.subject_id===id);
  if(own.some(s=>s.status==='accepted'))return 'accepted';
@@ -80,7 +87,7 @@ function mainTemplate(content){
  <main>${content}</main><footer>Chasse Photo · Projet personnel • ${state.demo?'Données fictives, enregistrées uniquement pour la démo':'Photos réservées aux membres du concours'}</footer></div>`;
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.detail=null;render();});app.querySelector('#reload').onclick=refresh;
 }
-function render(){if(!state.session&&!state.demo){renderLogin();return;}
+function render(){if(passwordRecovery&&!state.demo){renderPasswordRecovery();return;}if(!state.session&&!state.demo){renderLogin();return;}
  if(!state.contest && !state.demo){renderLobby();return;}
  if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if(state.tab==='review'&&isAdmin())renderPhotoReview();else if((state.tab==='admin'||state.tab==='content')&&isAdmin())renderAdmin();else renderAccount();}
 function renderHunt(){
@@ -93,7 +100,7 @@ function renderHunt(){
   ${grouped?'':`<td class="hunt-cat-name">${esc(categoryEmoji(s.category))} ${esc(categoryLabel(s.category))}</td>`}
   <td class="hunt-pts">${pointBadge(s.points)}</td>
   <td>${statusBadge(ownSubjectStatus(s.id))}</td>
-  <td><button type="button" class="hunt-add" data-subject="${esc(s.id)}" aria-label="${found.has(s.id)?'Ajouter un autre cliché pour':'Ajouter une photo de'} ${esc(s.title)}">📷 <span>${found.has(s.id)?'Photo':'Ajouter'}</span></button></td>
+  <td class="hunt-photo-cell"><div class="hunt-photo-actions"><button type="button" class="hunt-add" data-subject="${esc(s.id)}" aria-label="${ownPrimaryPhoto(s.id)?'Voir mes photos de':'Ajouter une photo pour'} ${esc(s.title)}">${ownPrimaryPhoto(s.id)?'Voir':'+'}</button>${ownPrimaryPhoto(s.id)?`<button type="button" class="hunt-thumb" data-subject="${esc(s.id)}" title="Voir ma photo de ${esc(s.title)}" aria-label="Voir la photo de ${esc(s.title)}">${photoSrc(ownPrimaryPhoto(s.id))?`<img loading="lazy" src="${esc(photoSrc(ownPrimaryPhoto(s.id)))}" alt="Miniature de ma photo"/>`:'<span aria-hidden="true">▧</span>'}</button>`:''}</div></td>
  </tr>`;
  const table=(items)=>`<div class="hunt-table-wrap"><table class="hunt-table"><thead><tr><th>Sujet</th>${grouped?'':'<th>Catégorie</th>'}<th>Points</th><th>Statut</th><th class="hunt-action-title">Photo</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`;
  let content='';
@@ -133,6 +140,7 @@ function renderHunt(){
  app.querySelector('#resetHuntFilters').onclick=()=>{Object.assign(state,{category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category'});render();};
  app.querySelectorAll('[data-subject]').forEach(b=>b.onclick=()=>{state.detail=b.dataset.subject;render();});
  attachDetail();
+ if(!state.demo)hydratePhotos();
 }
 // Les politiques RLS interdisent les photos si la partie n'est pas ouverte ou hors dates.
 function photoUploadBlockReason(){
@@ -151,7 +159,7 @@ function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);
  return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${pointBadge(subject.points)}</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${ownSubjectStatus(subject.id)==='accepted'?'✓ Sujet trouvé et points crédités. Les photos supplémentaires ne donnent pas de points de trouvaille en plus.':'Les points sont crédités uniquement après validation par un administrateur.'}</div>
  ${photoUploadBlockReason()?`<p class="note" role="status">⚠️ ${esc(photoUploadBlockReason())}</p>`:''}
  <label for="photo" class="uploadlabel">📸 Choisir une photo</label><input id="photo" type="file" accept="image/*" ${photoUploadBlockReason()?'disabled':''}/><button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
- <div class="subhead">Mes photos (${own.length})</div>${own.map(s=>`<div class="ownitem"><span>Photo du ${new Date(s.created_at).toLocaleDateString('fr-FR')} · ${statusBadge(s.status)}</span><button data-delete="${s.id}" class="ghost">Supprimer</button></div>`).join('')||'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
+ <div class="subhead">Mes photos (${own.length})</div>${own.length?`<div class="my-photo-grid">${[...own].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(s=>`<article class="my-photo-card"><div class="my-photo-preview">${photoSrc(s)?`<img loading="lazy" src="${esc(photoSrc(s))}" alt="Ma photo pour ${esc(subject.title)}"/>`:'<div class="placeholder-photo">📷<small>Chargement…</small></div>'}</div><div class="my-photo-info">${statusBadge(s.status)}<span class="muted">${new Date(s.created_at).toLocaleDateString('fr-FR')}</span><button data-delete="${esc(s.id)}" class="ghost">Supprimer</button></div></article>`).join('')}</div>`:'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
 function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)return;app.querySelector('#close').onclick=()=>{state.detail=null;render();};dialog.onclick=e=>{if(e.target===dialog){state.detail=null;render();}};
  const file=app.querySelector('#photo'),send=app.querySelector('#submitPhoto');file.onchange=()=>send.disabled=!file.files.length||Boolean(photoUploadBlockReason());
  send.onclick=async()=>{if(!file.files.length)return;const blocked=photoUploadBlockReason();if(blocked){notify(blocked,true);return;}if(state.busy)return;state.busy=true;send.disabled=true;send.textContent='Envoi...';
@@ -164,16 +172,87 @@ function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)re
 function galleryCard(s){const member=state.members.find(m=>m.user_id===s.user_id);const myVote=state.votes.find(v=>v.subject_id===s.subject_id&&v.voter_id===state.userId);
  const selected=myVote?.submission_id===s.id, own=s.user_id===state.userId;
  return `<div class="photo-card"><div class="photo-box">${state.images[s.id]||s.image_url?`<img loading="lazy" src="${esc(state.images[s.id]||s.image_url)}" alt="Photo participante"/>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" ${own?'disabled title="Pas de vote sur sa propre photo"':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;}
-function renderGallery(){const grouped=state.subjects.map(subject=>({...subject,photos:state.submissions.filter(s=>s.subject_id===subject.id&&s.status==='accepted')})).filter(x=>x.photos.length);
- mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Une étoile par personne et par sujet. Pas de vote sur sa propre photo.</p></div><span class="count">${grouped.reduce((n,g)=>n+g.photos.length,0)} photos validées</span></div><div class="gallery-groups">${grouped.map(group=>`<section class="gallery-group"><div class="group-head"><h3>${esc(group.title)} ${pointBadge(group.points)}</h3><span>${group.photos.length} photo${group.photos.length>1?'s':''} · ${new Set(group.photos.map(p=>p.user_id)).size} joueur(s)</span></div><div class="photo-grid">${group.photos.map(galleryCard).join('')}</div></section>`).join('')||'<div class="empty">Aucune photo pour le moment. Lance la chasse !</div>'}</div>`);
+function renderGallery(){
+ const valid=state.submissions.filter(s=>s.status==='accepted');
+ const ownFoundIds=ownFound();
+ const orderedCats=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+ const rank=new Map(orderedCats.map((c,i)=>[c.slug,i]));
+ const exact=state.galleryPointsExact.trim()===''?null:Number(state.galleryPointsExact);
+ const min=state.galleryPointsMin.trim()===''?null:Number(state.galleryPointsMin);
+ const max=state.galleryPointsMax.trim()===''?null:Number(state.galleryPointsMax);
+ const groups=state.subjects.map(subject=>({...subject,photos:valid.filter(s=>s.subject_id===subject.id && (state.galleryPlayer==='all'||s.user_id===state.galleryPlayer))}))
+  .filter(subject=>{
+   if(!subject.photos.length)return false;
+   if(state.galleryCategory!=='all'&&subject.category!==state.galleryCategory)return false;
+   if(!subject.title.toLocaleLowerCase().includes(state.gallerySearch.toLocaleLowerCase().trim()))return false;
+   if(state.galleryFoundFilter==='found'&&!ownFoundIds.has(subject.id))return false;
+   if(state.galleryFoundFilter==='missing'&&ownFoundIds.has(subject.id))return false;
+   const pts=Number(subject.points)||0;
+   if(state.galleryPointsMode==='exact'&&exact!==null&&(!Number.isFinite(exact)||pts!==exact))return false;
+   if(state.galleryPointsMode==='range'&&((min!==null&&Number.isFinite(min)&&pts<min)||(max!==null&&Number.isFinite(max)&&pts>max)))return false;
+   return true;
+  }).sort((a,b)=>{
+   if(state.gallerySort==='alpha')return a.title.localeCompare(b.title,'fr',{sensitivity:'base'});
+   if(state.gallerySort==='pointsAsc'||state.gallerySort==='pointsDesc'){
+    const sign=state.gallerySort==='pointsAsc'?1:-1;
+    return sign*(Number(a.points)-Number(b.points))||a.title.localeCompare(b.title,'fr',{sensitivity:'base'});
+   }
+   return (rank.get(a.category)??999)-(rank.get(b.category)??999)
+    ||(Number(a.sort_order)||0)-(Number(b.sort_order)||0)
+    ||a.title.localeCompare(b.title,'fr',{sensitivity:'base'});
+  });
+ const cats=[['all','Toutes'],...orderedCats.map(c=>[c.slug,c.emoji+' '+c.name])];
+ const photoCount=groups.reduce((sum,g)=>sum+g.photos.length,0);
+ const cardGroup=g=>`<section class="gallery-group"><div class="group-head"><h3>${esc(g.title)} ${pointBadge(g.points)}</h3><span>${g.photos.length} photo${g.photos.length>1?'s':''} · ${new Set(g.photos.map(p=>p.user_id)).size} joueur(s)</span></div><div class="photo-grid">${g.photos.map(galleryCard).join('')}</div></section>`;
+ let content='';
+ if(state.gallerySort==='category'){
+  const slugs=[...orderedCats.map(c=>c.slug),...new Set(groups.map(g=>g.category).filter(slug=>!orderedCats.some(c=>c.slug===slug)))];
+  content=slugs.map(slug=>{const items=groups.filter(g=>g.category===slug);if(!items.length)return '';
+   return `<section class="gallery-category"><div class="gallery-category-head"><h3>${esc(categoryEmoji(slug))} ${esc(categoryLabel(slug))}</h3><span>${items.length} sujets · ${items.reduce((n,g)=>n+g.photos.length,0)} photos</span></div><div class="gallery-category-body">${items.map(cardGroup).join('')}</div></section>`;
+  }).join('');
+ }else content=groups.map(g=>`<div class="gallery-flat-group"><div class="gallery-subject-category">${esc(categoryEmoji(g.category))} ${esc(categoryLabel(g.category))}</div>${cardGroup(g)}</div>`).join('');
+ mainTemplate(`<div class="sectionhead"><div><h2>Galerie du concours</h2><p>Seules les photos validées sont visibles. Une étoile par personne et par sujet, sans voter sur sa propre photo.</p></div><span class="count">${valid.length} photos validées</span></div>
+ <section class="hunt-controls gallery-controls" aria-label="Filtres de la galerie">
+ <div class="hunt-category-filter"><strong>Catégories</strong><div class="chips">${cats.map(([k,label])=>`<button type="button" data-gallery-cat="${esc(k)}" class="chip ${state.galleryCategory===k?'chosen':''}" aria-pressed="${state.galleryCategory===k}">${esc(label)}</button>`).join('')}</div></div>
+ <div class="hunt-control-grid gallery-control-grid">
+  <label class="hunt-control hunt-search-control"><span>Rechercher un sujet</span><input id="gallerySearch" class="search" type="search" placeholder="Nom du sujet..." value="${esc(state.gallerySearch)}" /></label>
+  <label class="hunt-control"><span>Mes trouvailles</span><select id="galleryFoundFilter"><option value="all" ${state.galleryFoundFilter==='all'?'selected':''}>Tous les sujets</option><option value="found" ${state.galleryFoundFilter==='found'?'selected':''}>Déjà trouvés par moi</option><option value="missing" ${state.galleryFoundFilter==='missing'?'selected':''}>Non trouvés par moi</option></select></label>
+  <label class="hunt-control"><span>Joueur</span><select id="galleryPlayer"><option value="all">Tous les joueurs</option>${[...state.members].sort((a,b)=>a.nickname.localeCompare(b.nickname,'fr')).map(m=>`<option value="${esc(m.user_id)}" ${state.galleryPlayer===m.user_id?'selected':''}>${esc(m.nickname)}</option>`).join('')}</select></label>
+  <label class="hunt-control"><span>Barème</span><select id="galleryPointsMode"><option value="all" ${state.galleryPointsMode==='all'?'selected':''}>Tous les points</option><option value="exact" ${state.galleryPointsMode==='exact'?'selected':''}>Score exact</option><option value="range" ${state.galleryPointsMode==='range'?'selected':''}>Fourchette</option></select></label>
+  <label class="hunt-control"><span>Trier par</span><select id="gallerySort"><option value="category" ${state.gallerySort==='category'?'selected':''}>Ordre des catégories</option><option value="alpha" ${state.gallerySort==='alpha'?'selected':''}>Ordre alphabétique</option><option value="pointsAsc" ${state.gallerySort==='pointsAsc'?'selected':''}>Points croissants</option><option value="pointsDesc" ${state.gallerySort==='pointsDesc'?'selected':''}>Points décroissants</option></select></label>
+ </div>
+ ${state.galleryPointsMode==='exact'?`<div class="hunt-points-fields"><label>Nombre de points <input id="galleryPointsExact" type="number" min="1" max="5" step="1" placeholder="Ex : 2" value="${esc(state.galleryPointsExact)}" /></label></div>`:''}
+ ${state.galleryPointsMode==='range'?`<div class="hunt-points-fields"><label>Minimum <input id="galleryPointsMin" type="number" min="1" max="5" step="1" placeholder="Min." value="${esc(state.galleryPointsMin)}" /></label><label>Maximum <input id="galleryPointsMax" type="number" min="1" max="5" step="1" placeholder="Max." value="${esc(state.galleryPointsMax)}" /></label></div>`:''}
+ <div class="hunt-filter-footer"><span>${groups.length} sujet${groups.length>1?'s':''} · ${photoCount} photo${photoCount>1?'s':''} affichée${photoCount>1?'s':''}</span><button type="button" class="ghost" id="resetGalleryFilters">Réinitialiser les filtres</button></div>
+ </section>
+ <div class="gallery-groups">${content||'<div class="empty">Aucune photo validée ne correspond aux filtres.</div>'}</div>`);
+ app.querySelectorAll('[data-gallery-cat]').forEach(b=>b.onclick=()=>{state.galleryCategory=b.dataset.galleryCat;render();});
+ const search=app.querySelector('#gallerySearch');
+ search.oninput=e=>{const cursor=e.target.selectionStart;state.gallerySearch=e.target.value;render();const f=app.querySelector('#gallerySearch');if(f){f.focus();f.setSelectionRange(cursor,cursor);}};
+ for(const [id,key] of [['galleryFoundFilter','galleryFoundFilter'],['galleryPlayer','galleryPlayer'],['galleryPointsMode','galleryPointsMode'],['gallerySort','gallerySort']])app.querySelector('#'+id).onchange=e=>{state[key]=e.target.value;render();};
+ for(const id of ['galleryPointsExact','galleryPointsMin','galleryPointsMax']){
+  const input=app.querySelector('#'+id);if(!input)continue;
+  input.oninput=e=>{state[id]=e.target.value;const scroll=window.scrollY;render();const again=app.querySelector('#'+id);if(again)again.focus();window.scrollTo(0,scroll);};
+ }
+ app.querySelector('#resetGalleryFilters').onclick=()=>{Object.assign(state,{galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'});render();};
  app.querySelectorAll('[data-vote]').forEach(b=>b.onclick=async()=>{const sub=state.submissions.find(s=>s.id===b.dataset.vote);const old=state.votes.find(v=>v.subject_id===sub.subject_id&&v.voter_id===state.userId);try{
  if(state.demo){state.votes=state.votes.filter(v=>!(v.subject_id===sub.subject_id&&v.voter_id===state.userId));if(old?.submission_id!==sub.id)state.votes.push({id:crypto.randomUUID(),contest_id:'demo',subject_id:sub.subject_id,submission_id:sub.id,voter_id:state.userId});}
  else{if(old?.submission_id===sub.id)await removeVote({contestId:state.contest.id,subjectId:sub.subject_id,userId:state.userId});else await votePhoto({contestId:state.contest.id,subjectId:sub.subject_id,submissionId:sub.id,userId:state.userId});await fetchData();}
  render();}catch(e){notify(e.message,true);}});
  if(!state.demo)hydratePhotos();}
-async function hydratePhotos(){const toLoad=state.submissions.filter(s=>s.storage_path&&!state.images[s.id]);if(!toLoad.length)return;await Promise.all(toLoad.map(async s=>{try{state.images[s.id]=await signedPhoto(s.storage_path);}catch{}}));if(state.tab==='gallery'||state.tab==='review')renderGalleryIfReady();}
+const failedPhotoLoads=new Set();
+let photoHydrationActive=false;
+async function hydratePhotos(){
+ if(photoHydrationActive)return;
+ const toLoad=state.submissions.filter(s=>s.storage_path&&!state.images[s.id]&&!failedPhotoLoads.has(s.id));
+ if(!toLoad.length)return;
+ photoHydrationActive=true;let loaded=0;
+ try{await Promise.all(toLoad.map(async s=>{try{state.images[s.id]=await signedPhoto(s.storage_path);loaded++;}catch{failedPhotoLoads.add(s.id);}}));}
+ finally{photoHydrationActive=false;}
+ if(loaded && ['hunt','gallery','review'].includes(state.tab))renderGalleryIfReady();
+}
 let hydration=false;
-function renderGalleryIfReady(){if(hydration)return;hydration=true;setTimeout(()=>{hydration=false;if(state.tab==='gallery')renderGallery();else if(state.tab==='review')renderPhotoReview();},0);}
+function renderGalleryIfReady(){if(hydration)return;hydration=true;setTimeout(()=>{hydration=false;if(state.tab==='gallery')renderGallery();else if(state.tab==='review')renderPhotoReview();else if(state.tab==='hunt')renderHunt();},0);}
 function renderPhotoReview(){
  if(!isAdmin()){state.tab='hunt';render();return;}
  const matching=state.submissions.filter(s=>s.status===state.reviewStatus && (state.reviewPlayer==='all'||s.user_id===state.reviewPlayer))
@@ -463,8 +542,57 @@ function attachSortable(list,attribute,handleSelector,save){
  list.addEventListener('pointerup',done);
  list.addEventListener('pointercancel',()=>{if(dragging){dragging.classList.remove('dragging');dragging=null;render();}});
 }
-function renderLogin(){app.innerHTML=`<div class="authbox"><div class="brand-icon">📷</div><h1>Chasse Photo</h1><p>Connecte-toi avec ton email et ton mot de passe. Le pseudo est choisi dans chaque partie.</p><form id="login"><label>Email</label><input type="email" name="email" required autocomplete="email"/><label>Mot de passe</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/><button class="primary wide" name="mode" value="login">Se connecter</button><button class="ghost wide" name="mode" value="signup">Créer un compte</button></form><p class="muted">Selon ta configuration Supabase, une confirmation d'email peut être nécessaire à la première inscription.</p></div>`;
- app.querySelector('#login').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,submit=e.submitter;try{const mode=submit?.value||'login';if(mode==='signup'){const res=await signUp(f.email.value,f.password.value);if(!res.session)notify('Compte créé : confirme ton email si demandé.');else{await openLoggedIn();}}else{await signIn(f.email.value,f.password.value);await openLoggedIn();}}catch(err){notify(err.message,true);}};
+function renderLogin(){
+ app.innerHTML=`<div class="authbox"><div class="brand-icon">📷</div><h1>Chasse Photo</h1><p>Connecte-toi avec ton email et ton mot de passe. Ta connexion est conservée sur cet appareil, sauf si tu te déconnectes ou effaces les données du site.</p>
+ <form id="login"><label>Email</label><input type="email" name="email" required autocomplete="email"/><label>Mot de passe</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/><button class="primary wide" name="mode" value="login">Se connecter</button><button class="ghost wide" name="mode" value="signup">Créer un compte</button></form>
+ <button id="forgotPasswordLink" type="button" class="auth-text-button">Mot de passe oublié ?</button>
+ <p class="muted">Selon ta configuration Supabase, une confirmation d'email peut être nécessaire à la première inscription.</p></div>`;
+ app.querySelector('#login').onsubmit=async e=>{
+  e.preventDefault();if(authRequestBusy)return;
+  const f=e.currentTarget,submit=e.submitter;authRequestBusy=true;
+  try{const mode=submit?.value||'login';if(mode==='signup'){
+   const res=await signUp(f.email.value.trim(),f.password.value);
+   if(!res.session)notify('Compte créé : confirme ton email si demandé.');else await openLoggedIn();
+  }else{await signIn(f.email.value.trim(),f.password.value);await openLoggedIn();}}
+  catch(err){notify(err.message,true);}finally{authRequestBusy=false;}
+ };
+ app.querySelector('#forgotPasswordLink').onclick=()=>renderForgotPassword();
+}
+function renderForgotPassword(){
+ app.innerHTML=`<div class="authbox"><div class="brand-icon">🔑</div><h1>Mot de passe oublié</h1><p>Indique l’adresse email de ton compte. Si elle est enregistrée, tu recevras un lien pour choisir un nouveau mot de passe.</p>
+ <form id="forgotPassword"><label>Email du compte</label><input type="email" name="email" required autocomplete="email"/><button class="primary wide" type="submit">Envoyer le lien</button></form><button class="auth-text-button" id="backToLogin" type="button">Retour à la connexion</button></div>`;
+ app.querySelector('#backToLogin').onclick=renderLogin;
+ app.querySelector('#forgotPassword').onsubmit=async e=>{
+  e.preventDefault();if(authRequestBusy)return;
+  const form=e.currentTarget,button=form.querySelector('button[type="submit"]');authRequestBusy=true;button.disabled=true;
+  try{
+   await requestPasswordReset(form.email.value.trim());
+   app.innerHTML=`<div class="authbox"><div class="brand-icon">✉️</div><h1>Vérifie tes emails</h1><p>Si un compte correspond à cette adresse, un lien de réinitialisation va arriver. Vérifie aussi les spams.</p><p class="muted">Le lien ouvre ChassePhoto pour choisir un nouveau mot de passe.</p><button id="backToLogin" class="ghost wide" type="button">Retour à la connexion</button></div>`;
+   app.querySelector('#backToLogin').onclick=renderLogin;
+  }catch(err){notify('Envoi impossible : '+err.message,true);button.disabled=false;}
+  finally{authRequestBusy=false;}
+ };
+}
+function renderPasswordRecovery(){
+ const hasSession=Boolean(state.session);
+ app.innerHTML=`<div class="authbox"><div class="brand-icon">🔐</div><h1>Définir un nouveau mot de passe</h1>
+ ${hasSession?`<p>Choisis un nouveau mot de passe pour ton compte ChassePhoto.</p><form id="newPassword"><label>Nouveau mot de passe</label><input name="password" type="password" autocomplete="new-password" minlength="8" required/><label>Confirmer le mot de passe</label><input name="confirm" type="password" autocomplete="new-password" minlength="8" required/><button type="submit" class="primary wide">Enregistrer le mot de passe</button></form>`:`<p>Le lien de récupération est en cours de vérification ou a expiré. Si l'écran ne change pas, demande un nouveau lien.</p><button id="restartRecovery" class="ghost wide" type="button">Demander un nouveau lien</button>`}
+ </div>`;
+ if(!hasSession){app.querySelector('#restartRecovery').onclick=()=>{endPasswordRecovery();renderForgotPassword();};return;}
+ app.querySelector('#newPassword').onsubmit=async e=>{
+  e.preventDefault();if(authRequestBusy)return;
+  const f=e.currentTarget,password=f.elements.namedItem('password').value,confirm=f.elements.namedItem('confirm').value;
+  if(password!==confirm){notify('Les deux mots de passe ne correspondent pas.',true);return;}
+  authRequestBusy=true;const button=f.querySelector('button[type="submit"]');button.disabled=true;
+  try{await updatePassword(password);endPasswordRecovery();await openLoggedIn();notify('Mot de passe mis à jour. Tu es connecté !');}
+  catch(err){notify('Impossible de modifier le mot de passe : '+err.message,true);button.disabled=false;}
+  finally{authRequestBusy=false;}
+ };
+}
+function endPasswordRecovery(){
+ passwordRecovery=false;
+ const url=new URL(location.href);url.searchParams.delete('reset-password');url.hash='';
+ history.replaceState(null,'',url.pathname+url.search);
 }
 async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='hunt';render();}
 function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
@@ -569,5 +697,25 @@ async function fetchData(){
  startLiveSync();
 }
 async function refresh(){if(state.demo){notify('Mode démo : rien à synchroniser.');return;}try{await fetchData();render();notify('Données actualisées.');}catch(e){notify(e.message,true);}}
-async function start(){if(configured){try{state.session=await getSession();state.userId=state.session?.user?.id;if(state.session){await getAllContests();state.contest=null;}db.auth.onAuthStateChange((_event,session)=>{if(!session){stopLiveSync();state.session=null;state.contest=null;render();}});}catch(e){notify('Initialisation impossible : '+e.message,true);state.contest=null;}}render();}
+async function start(){
+ if(configured){
+  // S'abonner avant getSession : Supabase peut signaler PASSWORD_RECOVERY pendant l'initialisation.
+  db.auth.onAuthStateChange((event,session)=>{
+   if(event==='PASSWORD_RECOVERY')passwordRecovery=true;
+   // Laisser le SDK finir ses opérations internes avant de redessiner l'interface.
+   queueMicrotask(()=>{
+    const previous=state.session?.user?.id;
+    state.session=session;
+    state.userId=session?.user?.id||null;
+    if(!session){stopLiveSync();state.contest=null;state.contests=[];}
+    if(passwordRecovery || (!session&&previous))render();
+   });
+  });
+  try{
+   state.session=await getSession();state.userId=state.session?.user?.id||null;
+   if(state.session&&!passwordRecovery){await getAllContests();state.contest=null;}
+  }catch(e){notify('Initialisation impossible : '+e.message,true);state.contest=null;}
+ }
+ render();
+}
 start();

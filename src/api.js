@@ -10,6 +10,15 @@ export async function getSession(){return (await db.auth.getSession()).data.sess
 export async function signIn(email,password){return unwrap(await db.auth.signInWithPassword({email,password}));}
 export async function signUp(email,password){return unwrap(await db.auth.signUp({email,password}));}
 export async function signOut(){return unwrap(await db.auth.signOut());}
+// URL absolue de GitHub Pages : le lien de récupération ne doit jamais renvoyer vers localhost.
+export async function requestPasswordReset(email){
+  const redirect=new URL(window.location.pathname,window.location.origin);
+  redirect.searchParams.set('reset-password','1');
+  return unwrap(await db.auth.resetPasswordForEmail(email,{redirectTo:redirect.toString()}));
+}
+export async function updatePassword(password){
+  return unwrap(await db.auth.updateUser({password}));
+}
 export async function joinContest(contestId,code,nickname){return unwrap(await db.rpc('join_contest',{p_contest_id:contestId,p_code:code,p_nickname:nickname}));}
 export async function loadContests(){return unwrap(await db.from('contests').select('id,name,status,starts_at,ends_at,join_code,score_colors').order('created_at',{ascending:false}));}
 export async function createContest(name,nickname,password){return unwrap(await db.rpc('create_contest',{p_name:name,p_nickname:nickname,p_password:password}));}
