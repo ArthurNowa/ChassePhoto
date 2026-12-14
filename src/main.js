@@ -1,4 +1,4 @@
-import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission,requestPasswordReset,updatePassword} from './api.js';
+import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission,requestPasswordReset,updatePassword,updateAccountEmail,updateAccountNickname} from './api.js';
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
@@ -7,6 +7,8 @@ const app=document.querySelector('#app');
 let passwordRecovery= new URLSearchParams(location.search).get('reset-password')==='1';
 let authRequestBusy=false;
 
+let accountRefreshToken=0;
+let accountItems=[];
 const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'rank',rankingExpanded:null,category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest',galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'};
 // Palette propre à chaque partie ; les valeurs sont des couleurs CSS hexadécimales.
 const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:'#F49A44',5:'#E76665'});
@@ -95,9 +97,10 @@ function mainTemplate(content){
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab==='manage'?'review':b.dataset.tab;state.detail=null;render();});
  app.querySelector('#reload').onclick=refresh;
  app.querySelector('#goHome').onclick=()=>{stopLiveSync();state.contest=null;state.detail=null;state.tab='rank';if(state.demo){notify('L’accueil des parties est réservé au mode connecté.');state.contest=demoContest;return;}render();};
- app.querySelector('#goAccount').onclick=()=>{state.tab='account';state.detail=null;render();};
+ app.querySelector('#goAccount').onclick=()=>{openAccount();};
 }
 function render(){if(passwordRecovery&&!state.demo){renderPasswordRecovery();return;}if(!state.session&&!state.demo){renderLogin();return;}
+ if(state.tab==='account'){renderAccount();return;}
  if(!state.contest && !state.demo){renderLobby();return;}
  if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if(state.tab==='review'&&isAdmin())renderPhotoReview();else if((state.tab==='admin'||state.tab==='content'||state.tab==='invite')&&isAdmin())renderAdmin();else renderAccount();}
 function renderHunt(){
@@ -355,7 +358,87 @@ function renderRanking(){
  mainTemplate(`<div class="sectionhead"><div><h2>${ended?'Classement final':'Classement provisoire'}</h2><p>${ended?'Partie terminée : points de trouvaille et bonus des votes sont comptabilisés.':'Seules les trouvailles validées rapportent des points. Les bonus des votes seront ajoutés lorsque la partie sera terminée.'}</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="ranking-entry"><button type="button" class="leader leader-toggle ${m.user_id===state.userId?'mine':''}" data-expand-player="${esc(m.user_id)}" aria-expanded="${state.rankingExpanded===m.user_id?'true':'false'}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} points de trouvaille${ended?` + ${m.bonus} bonus`:''}</small></div><strong class="leader-points">${m.score} pts</strong><span class="ranking-chevron">${state.rankingExpanded===m.user_id?'⌃':'⌄'}</span></button>${state.rankingExpanded===m.user_id?details(m):''}</div>`).join('')}</div>${!ended?'<div class="note">Les bonus ne sont pas encore pris en compte. Le classement peut évoluer lorsque la partie sera clôturée.</div>':''}`);
  app.querySelectorAll('[data-expand-player]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.expandPlayer;state.rankingExpanded=state.rankingExpanded===id?null:id;renderRanking();});
 }
-function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();stopLiveSync();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{stopLiveSync();state.contest=null;render();});}
+function accountLayout(content){
+ app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>Mon compte</strong></div></div><div class="right"><button type="button" class="header-link" id="accountHome">⌂ <span>Accueil</span></button></div></header><main class="account-main">${content}</main><footer>ChassePhoto · Gestion de ton compte</footer></div>`;
+ app.querySelector('#accountHome').onclick=()=>{state.contest=null;state.tab='rank';render();};
+}
+function accountContestStatus(status){return ({draft:'Brouillon',open:'Ouverte',closed:'Terminée'})[status]||status||'Inconnu';}
+function accountStatusClass(status){return ({draft:'account-draft',open:'account-open',closed:'account-closed'})[status]||'';}
+async function openAccount(){
+ state.tab='account';state.detail=null;stopLiveSync();
+ const token=++accountRefreshToken;
+ accountLayout('<div class="sectionhead"><h2>Mon compte</h2></div><div class="account-card"><p class="muted">Chargement de tes concours…</p></div>');
+ if(state.demo){accountItems=[];renderAccount();return;}
+ try{
+  await getAllContests();
+  const results=await Promise.all(state.contests.map(async contest=>{
+   try{
+    const data=await loadContest(contest.id);
+    const players=calculateScores({...data,contest});
+    const index=players.findIndex(p=>p.user_id===state.userId);
+    const own=players[index];
+    return {contest,position:index<0?null:index+1,score:own?.score??null,found:own?.found??null,total:data.subjects.length};
+   }catch(error){console.warn('Récapitulatif indisponible',contest.id,error);return {contest,error:true};}
+  }));
+  if(token!==accountRefreshToken||state.tab!=='account')return;
+  accountItems=results;renderAccount();
+ }catch(error){if(token!==accountRefreshToken)return;accountItems=[];renderAccount();notify('Impossible de charger les concours : '+error.message,true);}
+}
+function renderAccount(){
+ const session=state.session,meta=session?.user?.user_metadata||{};
+ const pseudo=String(meta.nickname||state.members.find(m=>m.user_id===state.userId)?.nickname||'');
+ const cards=accountItems.length?accountItems.map(({contest:c,position,score,found,total,error})=>`<button type="button" class="account-contest" data-account-contest="${esc(c.id)}"><div class="account-contest-head"><strong>${esc(c.name)}</strong><span class="account-status ${accountStatusClass(c.status)}">${esc(accountContestStatus(c.status))}</span></div>${error?'<p class="muted">Récapitulatif indisponible. Tu peux tout de même ouvrir la partie.</p>':`<div class="account-contest-stats"><span><b>${position?`#${position}`:'—'}</b><small>Classement</small></span><span><b>${score??'—'}</b><small>Points${c.status==='closed'?' finaux':' provisoires'}</small></span><span><b>${found??'—'} / ${total}</b><small>Sujets trouvés</small></span></div>`}<span class="account-open">Ouvrir la partie →</span></button>`).join(''):'<p class="muted">Aucun concours pour le moment. Rejoins ou crée une partie depuis l’accueil.</p>';
+ accountLayout(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Retrouve tes concours et gère tes informations personnelles.</p></div></div>
+ <section class="account-card"><div class="account-card-title"><h3>Mes concours</h3><button type="button" class="ghost" id="accountReload">Actualiser</button></div><div class="account-contest-list">${state.demo?'<p class="note">Récapitulatifs disponibles en mode connecté.</p>':cards}</div></section>
+ <section class="account-card"><h3>Gestion du compte</h3>${state.demo?'<p class="note">Les paramètres du compte sont disponibles en mode connecté.</p>':`
+ <div class="account-setting"><div><strong>Pseudo</strong><small>${esc(pseudo||'Non défini')} · affiché dans tes concours</small></div><button type="button" class="ghost" data-account-edit="nickname">Modifier</button></div>
+ <div class="account-setting"><div><strong>Adresse email</strong><small>${esc(session?.user?.email||'Non renseignée')}</small></div><button type="button" class="ghost" data-account-edit="email">Modifier</button></div>
+ <div class="account-setting"><div><strong>Mot de passe</strong><small>••••••••</small></div><button type="button" class="ghost" data-account-edit="password">Modifier</button></div>
+ <div id="accountEditor"></div><button type="button" id="accountLogout" class="ghost danger account-logout">Se déconnecter</button>`}</section>`);
+ app.querySelector('#accountReload')?.addEventListener('click',openAccount);
+ app.querySelectorAll('[data-account-contest]').forEach(button=>button.onclick=async()=>{
+  const c=state.contests.find(x=>x.id===button.dataset.accountContest);if(!c)return;
+  ++accountRefreshToken;state.contest=c;state.tab='rank';state.category='all';
+  try{await fetchData();render();}catch(e){state.contest=null;state.tab='account';renderAccount();notify('Impossible d’ouvrir cette partie : '+e.message,true);}
+ });
+ app.querySelectorAll('[data-account-edit]').forEach(button=>button.onclick=()=>renderAccountEditor(button.dataset.accountEdit,pseudo));
+ app.querySelector('#accountLogout')?.addEventListener('click',async()=>{try{await signOut();++accountRefreshToken;stopLiveSync();state.session=null;state.contest=null;state.tab='rank';accountItems=[];render();}catch(e){notify(e.message,true);}});
+}
+function renderAccountEditor(kind,currentNickname){
+ const zone=app.querySelector('#accountEditor');if(!zone)return;
+ const email=state.session?.user?.email||'';
+ const fields={
+  nickname:`<label>Nouveau pseudo</label><input name="nickname" maxlength="30" minlength="2" value="${esc(currentNickname)}" required autocomplete="nickname"/>`,
+  email:`<label>Nouvelle adresse email</label><input name="email" type="email" value="${esc(email)}" required autocomplete="email"/>`,
+  password:`<label>Nouveau mot de passe</label><div class="account-password-line"><input name="password" type="password" minlength="8" required autocomplete="new-password"/><button type="button" class="ghost" data-reveal="password" aria-label="Afficher le mot de passe">👁</button></div><label>Confirmer le mot de passe</label><div class="account-password-line"><input name="confirm" type="password" minlength="8" required autocomplete="new-password"/><button type="button" class="ghost" data-reveal="confirm" aria-label="Afficher la confirmation">👁</button></div>`
+ };
+ zone.innerHTML=`<form class="account-edit-form" id="accountForm"><h4>${{nickname:'Modifier mon pseudo',email:'Modifier mon email',password:'Changer mon mot de passe'}[kind]}</h4>${fields[kind]}<div class="account-form-actions"><button class="primary" type="submit">Enregistrer</button><button type="button" class="ghost" id="accountCancel">Annuler</button></div></form>`;
+ zone.querySelector('#accountCancel').onclick=()=>zone.replaceChildren();
+ zone.querySelectorAll('[data-reveal]').forEach(button=>button.onclick=()=>{const input=zone.querySelector(`[name="${button.dataset.reveal}"]`);input.type=input.type==='password'?'text':'password';button.setAttribute('aria-label',input.type==='text'?'Masquer':'Afficher');});
+ zone.querySelector('#accountForm').onsubmit=async e=>{
+  e.preventDefault();const f=e.currentTarget,submit=f.querySelector('[type=submit]');submit.disabled=true;
+  try{
+   if(kind==='nickname'){
+    const nickname=f.elements.namedItem('nickname').value.trim();if(nickname.length<2)throw Error('Le pseudo doit contenir au moins deux caractères.');
+    await updateAccountNickname(nickname);
+    // Conserver également la valeur au niveau Auth pour le prochain affichage.
+    const result=await db.auth.updateUser({data:{nickname}});if(result.error)console.warn('Métadonnées du pseudo non mises à jour',result.error);
+    if(state.session?.user){state.session.user.user_metadata={...state.session.user.user_metadata,nickname};}
+    state.members=state.members.map(m=>m.user_id===state.userId?{...m,nickname}:m);
+    notify('Pseudo mis à jour sur tous tes concours.');
+   }else if(kind==='email'){
+    const email=f.elements.namedItem('email').value.trim();if(!email)throw Error('Renseigne une adresse email.');
+    await updateAccountEmail(email);
+    notify('Demande envoyée. Vérifie tes emails pour confirmer le changement d’adresse.');
+   }else{
+    if(f.elements.namedItem('password').value!==f.elements.namedItem('confirm').value)throw Error('Les mots de passe ne correspondent pas.');
+    await updatePassword(f.elements.namedItem('password').value);notify('Mot de passe mis à jour.');
+   }
+   renderAccount();
+  }catch(error){notify(error.message,true);submit.disabled=false;}
+ };
+}
+
 function renderAdmin(){
  if(!isAdmin()){state.tab='rank';render();return;}
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
@@ -665,12 +748,13 @@ function endPasswordRecovery(){
  history.replaceState(null,'',url.pathname+url.search);
 }
 async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='rank';render();}
-function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
+function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><button type="button" class="ghost" id="lobbyAccount">◉ Mon compte</button><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
  <h2>Rejoindre une partie</h2><form id="join"><label>Code de partie</label><input name="code" required maxlength="10" placeholder="Ex : A1B2C3D4E5"/><label>Mot de passe (facultatif)</label><input name="password" type="password"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><button class="primary wide">Rejoindre</button></form>
  <h2>Créer une partie</h2><form id="create"><label>Nom du concours</label><input name="name" required minlength="3" maxlength="80" placeholder="Nouvel An 2027"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><label>Mot de passe d'invitation (facultatif, 6 caractères minimum)</label><input name="password" type="password"/><button class="primary wide">Créer et devenir administrateur</button></form><button id="logoutLobby" class="ghost wide">Se déconnecter</button></div>`;
  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{state.contest=state.contests.find(c=>c.id===b.dataset.open);await fetchData();state.tab='rank';state.category='all';render();}catch(e){notify(e.message,true);}});
  app.querySelector('#join').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const id=await joinByCode(f.code.value,f.password.value,f.nickname.value);await getAllContests();state.contest=state.contests.find(c=>c.id===id);if(!state.contest)throw Error('Partie jointe mais non visible : actualise.');await fetchData();render();}catch(e){notify(e.message,true);}};
  app.querySelector('#create').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const created=await createContest(f.elements.namedItem('name').value,f.nickname.value,f.password.value);await getAllContests();state.contest=state.contests.find(c=>c.id===created.id);if(!state.contest)throw Error('Partie créée mais non visible : actualise.');await fetchData();state.tab='admin';state.category='all';render();notify('Partie créée ! Ouvre-la aux joueurs quand elle sera prête.');}catch(e){notify(e.message,true);}};
+ app.querySelector('#lobbyAccount').onclick=openAccount;
  app.querySelector('#logoutLobby').onclick=async()=>{stopLiveSync();await signOut();state.session=null;render();};
 }
 // Synchronisation automatique : notifications Realtime + relecture de secours.

@@ -98,3 +98,8 @@ async function resizeImage(file){
 export async function reviewSubmission(contestId,submissionId,status){
   return unwrap(await db.rpc('admin_review_submission',{p_contest_id:contestId,p_submission_id:submissionId,p_status:status}));
 }
+
+// Informations du compte (l'email peut nécessiter une confirmation Supabase).
+export async function updateAccountEmail(email){return unwrap(await db.auth.updateUser({email}));}
+// Change le pseudo dans toutes les parties du joueur via une fonction sécurisée.
+export async function updateAccountNickname(nickname){return unwrap(await db.rpc('set_my_nickname',{p_nickname:nickname}));}
