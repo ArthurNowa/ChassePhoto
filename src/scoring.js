@@ -1,7 +1,8 @@
 /** Pure score functions. Source of truth: accepted submissions and votes. */
 export function calculateScores({subjects, submissions, votes, members, contest}) {
-  const bonusPoints = Math.max(0, Number(contest?.vote_bonus_points ?? 2));
-  const tieBonusPoints = Math.max(0, Number(contest?.vote_tie_bonus_points ?? 0));
+  const finalized = contest?.status === 'closed';
+  const bonusPoints = finalized ? Math.max(0, Number(contest?.vote_bonus_points ?? 2)) : 0;
+  const tieBonusPoints = finalized ? Math.max(0, Number(contest?.vote_tie_bonus_points ?? 0)) : 0;
   const eligible = submissions.filter(s => s.status === 'accepted');
   const validIds = new Set(eligible.map(s => s.id));
   const cleanVotes = votes.filter(v => validIds.has(v.submission_id));

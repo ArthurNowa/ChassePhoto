@@ -176,3 +176,21 @@
 .password-eye-toggle:hover,.password-eye-toggle:focus-visible{background:#32435a!important;outline:2px solid #76b8df;outline-offset:1px}
 .vote[aria-pressed="true"]{box-shadow:0 0 0 2px #e8c35f inset}
 .vote:disabled{opacity:.5;cursor:not-allowed}
+
+/* Navigation et tableaux de bord v11 */
+.header-link{color:#d6e8fa;background:#1a293e;border:1px solid #35516b;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.header-link:hover,.header-link:focus-visible{background:#2b4664;border-color:#76b8ec}
+.admin-subtabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:12px;border:1px solid #334c66;background:#15263a;border-radius:12px}
+.admin-subtabs button{border:1px solid #3c5976;background:#20364f;color:#bed3e9;border-radius:9px;padding:10px 12px;font-size:13px}
+.admin-subtabs button.active{background:#366c98;color:#fff;border-color:#83b8e4;font-weight:800}
+.pending-counter{display:inline-block;background:#e4b45c;color:#162338;font-weight:800;border-radius:20px;padding:1px 6px;margin-left:4px}
+.leader-toggle{width:100%;text-align:left;color:#e8effb;cursor:pointer;font:inherit}
+.leader-toggle:hover,.leader-toggle:focus-visible{background:#243a55;border-color:#80b8e5}
+.ranking-entry{display:grid;gap:0}
+.ranking-chevron{color:#9fbad3;font-size:20px;min-width:16px;text-align:right}
+.ranking-details{border:1px solid #334760;border-top:0;border-radius:0 0 12px 12px;background:#142238;padding:16px 18px;margin-top:-3px}
+.ranking-summary{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 12px;font-size:12px;color:#c2d4e5}
+.ranking-summary span{background:#263b53;border-radius:8px;padding:7px 10px}
+.ranking-category{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #2b4057;padding:10px 0;font-size:13px}
+.ranking-category>div{display:grid;gap:4px}.ranking-category small{color:#a7bacd}.ranking-category>strong{white-space:nowrap}
+@media(max-width:650px){.topbar{flex-wrap:wrap}.right{gap:5px;flex-wrap:wrap;justify-content:flex-end}.header-link{padding:7px 9px}.header-link span{display:none}.admin-subtabs{gap:5px;padding:8px}.admin-subtabs button{padding:8px;font-size:12px}.leader{gap:9px}.leader-points{font-size:17px}}

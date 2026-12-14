@@ -7,7 +7,7 @@ const app=document.querySelector('#app');
 let passwordRecovery= new URLSearchParams(location.search).get('reset-password')==='1';
 let authRequestBusy=false;
 
-const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'hunt',category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest',galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'};
+const state={demo:!configured,contest:demoContest,contests:[],categories:[{slug:'faune',name:'Faune',emoji:'🦊',sort_order:0},{slug:'fun',name:'Fun',emoji:'🎭',sort_order:1},{slug:'souvenirs',name:'Souvenirs',emoji:'📸',sort_order:2}],subjects:demoSubjects,members:demoMembers,submissions:demoSubmissions,votes:[],userId:'me',tab:'rank',rankingExpanded:null,category:'all',search:'',pointsMode:'all',pointsExact:'',pointsMin:'',pointsMax:'',foundFilter:'all',huntSort:'category',detail:null,images:{},busy:false,session:null,adminSelectedCategory:null,reviewStatus:'pending',reviewPlayer:'all',reviewSort:'oldest',galleryCategory:'all',gallerySearch:'',galleryPointsMode:'all',galleryPointsExact:'',galleryPointsMin:'',galleryPointsMax:'',galleryFoundFilter:'all',gallerySort:'category',galleryPlayer:'all'};
 // Palette propre à chaque partie ; les valeurs sont des couleurs CSS hexadécimales.
 const DEFAULT_POINT_COLORS=Object.freeze({1:'#59BE75',2:'#BEDB83',3:'#F1C84E',4:'#F49A44',5:'#E76665'});
 const pointColors=()=>({...DEFAULT_POINT_COLORS,...(state.contest?.score_colors||{})});
@@ -80,19 +80,26 @@ const subjectsFor=()=>{
 const you=()=>state.members.find(m=>m.user_id===state.userId);
 const isAdmin=()=>you()?.role==='admin';
 function notify(msg,error=false){const el=document.createElement('div');el.className=`toast ${error?'bad':''}`;el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4000);}
-function icon(name){return ({hunt:'◎',gallery:'▦',rank:'♛',account:'◉',admin:'⚙',content:'▤',review:'☑'})[name]||'•';}
+function icon(name){return ({hunt:'◎',gallery:'▦',rank:'♛',account:'◉',admin:'⚙',content:'▤',review:'☑',invite:'✉',manage:'⚙'})[name]||'•';}
 function mainTemplate(content){
- const scores=calculateScores(state),me=scores.find(p=>p.user_id===state.userId);const max=state.subjects.reduce((n,s)=>n+s.points,0);
+ const scores=calculateScores(state),me=scores.find(p=>p.user_id===state.userId);const max=state.subjects.reduce((n,s)=>n+Number(s.points||0),0);
  const found=ownFound();
- app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>${esc(state.contest.name)}</strong></div></div><div class="right"><span class="pill ${state.demo?'':'live'}">${state.demo?'MODE DÉMO':'EN LIGNE'}</span><button class="small-icon" id="reload" title="Actualiser">↻</button></div></header>
- <section class="hero"><div><div class="eyebrow">MON TABLEAU DE BORD</div><h1>À toi de jouer <span>✦</span></h1><p>Ouvre l'œil, capture tes trouvailles et grimpe dans le classement.</p></div><div class="hero-score"><span>MON SCORE</span><strong>${me?.score??0} <small>/ ${max}</small></strong><div>${found.size} / ${state.subjects.length} sujets trouvés</div></div></section>
- <nav class="tabs">${[['hunt','La chasse'],['gallery','Galerie'],['rank','Classement'],...(isAdmin()?[['content','Contenu'],['review','Validation des photos'],['admin','Administration']]:[]),['account','Mon compte']].map(([t,l])=>`<button data-tab="${t}" class="${state.tab===t?'active':''}"><span>${icon(t)}</span> ${l}</button>`).join('')}</nav>
+ const adminTabs=['review','content','admin','invite'];const inAdmin=isAdmin()&&adminTabs.includes(state.tab);
+ const primaryTabs=[['rank','Classement'],['hunt','Ma chasse'],['gallery','Galerie'],...(isAdmin()?[['manage','Gérer la partie']]:[])];
+ const secondaryTabs=[['review','Validation des photos'],['content','Sujets & Catégories'],['admin','Administration'],['invite','Inviter']];
+ app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>${esc(state.contest.name)}</strong></div></div><div class="right"><button type="button" class="header-link" id="goHome" title="Accueil et choix de partie">⌂ <span>Accueil</span></button><button type="button" class="header-link" id="goAccount" title="Gérer mon compte">◉ <span>Mon compte</span></button><span class="pill ${state.demo?'':'live'}">${state.demo?'MODE DÉMO':'EN LIGNE'}</span><button class="small-icon" id="reload" title="Actualiser">↻</button></div></header>
+ <section class="hero"><div><div class="eyebrow">MON TABLEAU DE BORD</div><h1>À toi de jouer <span>✦</span></h1><p>${state.contest.status==='closed'?'Partie terminée : les bonus de votes sont inclus dans le classement final.':'Partie en cours : le classement affiche uniquement les points des trouvailles validées.'}</p></div><div class="hero-score"><span>MON SCORE ${state.contest.status==='closed'?'FINAL':'PROVISOIRE'}</span><strong>${me?.score??0} <small>/ ${max}${state.contest.status==='closed'?' + bonus':''}</small></strong><div>${found.size} / ${state.subjects.length} sujets trouvés</div></div></section>
+ <nav class="tabs" aria-label="Navigation principale">${primaryTabs.map(([t,l])=>`<button data-tab="${t}" class="${(t==='manage'?inAdmin:state.tab===t)?'active':''}"><span>${icon(t)}</span> ${l}</button>`).join('')}</nav>
+ ${inAdmin?`<nav class="admin-subtabs" aria-label="Gestion de la partie">${secondaryTabs.map(([t,l])=>`<button data-tab="${t}" class="${state.tab===t?'active':''}">${l}${t==='review'?` <span class="pending-counter">${state.submissions.filter(s=>s.status==='pending').length}</span>`:''}</button>`).join('')}</nav>`:''}
  <main>${content}</main><footer>Chasse Photo · Projet personnel • ${state.demo?'Données fictives, enregistrées uniquement pour la démo':'Photos réservées aux membres du concours'}</footer></div>`;
- app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;state.detail=null;render();});app.querySelector('#reload').onclick=refresh;
+ app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab==='manage'?'review':b.dataset.tab;state.detail=null;render();});
+ app.querySelector('#reload').onclick=refresh;
+ app.querySelector('#goHome').onclick=()=>{stopLiveSync();state.contest=null;state.detail=null;state.tab='rank';if(state.demo){notify('L’accueil des parties est réservé au mode connecté.');state.contest=demoContest;return;}render();};
+ app.querySelector('#goAccount').onclick=()=>{state.tab='account';state.detail=null;render();};
 }
 function render(){if(passwordRecovery&&!state.demo){renderPasswordRecovery();return;}if(!state.session&&!state.demo){renderLogin();return;}
  if(!state.contest && !state.demo){renderLobby();return;}
- if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if(state.tab==='review'&&isAdmin())renderPhotoReview();else if((state.tab==='admin'||state.tab==='content')&&isAdmin())renderAdmin();else renderAccount();}
+ if(state.tab==='hunt')renderHunt();else if(state.tab==='gallery')renderGallery();else if(state.tab==='rank')renderRanking();else if(state.tab==='review'&&isAdmin())renderPhotoReview();else if((state.tab==='admin'||state.tab==='content'||state.tab==='invite')&&isAdmin())renderAdmin();else renderAccount();}
 function renderHunt(){
  const found=ownFound(),display=subjectsFor();
  const sortedCategories=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
@@ -280,7 +287,7 @@ async function hydratePhotos(){
 let hydration=false;
 function renderGalleryIfReady(){if(hydration)return;hydration=true;setTimeout(()=>{hydration=false;if(state.tab==='gallery')renderGallery();else if(state.tab==='review')renderPhotoReview();else if(state.tab==='hunt')renderHunt();},0);}
 function renderPhotoReview(){
- if(!isAdmin()){state.tab='hunt';render();return;}
+ if(!isAdmin()){state.tab='rank';render();return;}
  const matching=state.submissions.filter(s=>s.status===state.reviewStatus && (state.reviewPlayer==='all'||s.user_id===state.reviewPlayer))
   .sort((a,b)=>{const d=new Date(a.created_at)-new Date(b.created_at);return (state.reviewSort==='oldest'?d:-d)||a.id.localeCompare(b.id);});
  const countPending=state.submissions.filter(s=>s.status==='pending').length;
@@ -325,17 +332,39 @@ function renderPhotoReview(){
  });
  if(!state.demo)hydratePhotos();
 }
-function renderRanking(){const scores=calculateScores(state);mainTemplate(`<div class="sectionhead"><div><h2>Classement général</h2><p>Points de trouvaille + bonus photo ⭐ (+${voteBonus()} pour la victoire unique, +${voteTieBonus()} par auteur ex æquo en tête, avec au moins deux participants).</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="leader ${m.user_id===state.userId?'mine':''}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} trouvaille + ${m.bonus} bonus</small></div><strong class="leader-points">${m.score} pts</strong></div>`).join('')}</div>`);}
+function renderRanking(){
+ const scores=calculateScores(state);
+ const ended=state.contest.status==='closed';
+ const max=state.subjects.reduce((n,s)=>n+Number(s.points||0),0);
+ const catOrder=[...state.categories].sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+ const details=(m)=>{
+  const photos=state.submissions.filter(x=>x.user_id===m.user_id);
+  const accepted=photos.filter(x=>x.status==='accepted');
+  const validated=new Set(accepted.map(x=>x.subject_id));
+  const pending=new Set(photos.filter(x=>x.status==='pending').map(x=>x.subject_id));
+  const refused=new Set(photos.filter(x=>x.status==='rejected').map(x=>x.subject_id));
+  const categories=catOrder.map(c=>{
+    const group=state.subjects.filter(s=>s.category===c.slug);
+    const done=group.filter(s=>validated.has(s.id));
+    const catScore=done.reduce((sum,s)=>sum+Number(s.points||0),0);
+    const potential=group.reduce((sum,s)=>sum+Number(s.points||0),0);
+    return `<div class="ranking-category"><div><strong>${esc(c.emoji)} ${esc(c.name)}</strong><small>${done.length}/${group.length} sujets trouvés</small></div><strong>${catScore} / ${potential} pts</strong></div>`;
+  }).join('');
+  return `<div class="ranking-details" id="ranking-details-${esc(m.user_id)}"><div class="ranking-summary"><span>☑ ${validated.size} trouvé${validated.size>1?'s':''}</span>${isAdmin()||m.user_id===state.userId?`<span>⌛ ${[...pending].filter(id=>!validated.has(id)).length} en attente</span><span>✕ ${[...refused].filter(id=>!validated.has(id)&&!pending.has(id)).length} refusé${refused.size>1?'s':''}</span>`:''}</div>${categories||'<p class="muted">Aucune catégorie.</p>'}<p class="muted">${m.base} / ${max} points de trouvaille.${ended?` Bonus votes : +${m.bonus} pts.`:' Les bonus des votes seront ajoutés à la clôture du concours.'}</p></div>`;
+ };
+ mainTemplate(`<div class="sectionhead"><div><h2>${ended?'Classement final':'Classement provisoire'}</h2><p>${ended?'Partie terminée : points de trouvaille et bonus des votes sont comptabilisés.':'Seules les trouvailles validées rapportent des points. Les bonus des votes seront ajoutés lorsque la partie sera terminée.'}</p></div></div><div class="leaderboard">${scores.map((m,i)=>`<div class="ranking-entry"><button type="button" class="leader leader-toggle ${m.user_id===state.userId?'mine':''}" data-expand-player="${esc(m.user_id)}" aria-expanded="${state.rankingExpanded===m.user_id?'true':'false'}"><span class="position">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span><div class="leader-name"><strong>${esc(m.nickname)}</strong><small>${m.found} sujets · ${m.base} points de trouvaille${ended?` + ${m.bonus} bonus`:''}</small></div><strong class="leader-points">${m.score} pts</strong><span class="ranking-chevron">${state.rankingExpanded===m.user_id?'⌃':'⌄'}</span></button>${state.rankingExpanded===m.user_id?details(m):''}</div>`).join('')}</div>${!ended?'<div class="note">Les bonus ne sont pas encore pris en compte. Le classement peut évoluer lorsque la partie sera clôturée.</div>':''}`);
+ app.querySelectorAll('[data-expand-player]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.expandPlayer;state.rankingExpanded=state.rankingExpanded===id?null:id;renderRanking();});
+}
 function renderAccount(){mainTemplate(`<div class="sectionhead"><div><h2>Mon compte</h2><p>Ton concours et tes préférences.</p></div></div><div class="account-panel"><div class="kv"><span>Participant</span><strong>${esc(you()?.nickname||'Moi')}</strong></div><div class="kv"><span>Édition</span><strong>${esc(state.contest.name)}</strong></div><div class="kv"><span>Mode</span><strong>${state.demo?'Démo locale':'Supabase'}</strong></div>${state.demo?'<p class="note">Renseigne src/config.js pour activer le mode connecté. Les photos démo ne sont pas sauvegardées après rechargement.</p>':'<button id="logout" class="ghost">Me déconnecter</button><button id="changeContest" class="ghost">Changer de concours</button>'}</div>`);app.querySelector('#logout')?.addEventListener('click',async()=>{await signOut();stopLiveSync();state.session=null;render();});app.querySelector('#changeContest')?.addEventListener('click',()=>{stopLiveSync();state.contest=null;render();});}
 function renderAdmin(){
- if(!isAdmin()){state.tab='hunt';render();return;}
+ if(!isAdmin()){state.tab='rank';render();return;}
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
  const selectedCategory=state.categories.find(x=>x.slug===state.adminSelectedCategory);
  const selectedSubjects=selectedCategory?state.subjects.filter(s=>s.category===selectedCategory.slug):[];
  const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row subject-admin-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details subject-display"><strong>${esc(s.title)}</strong><small>${pointBadge(s.points)} <span class="subject-description">${s.description?'· '+esc(s.description):'· Aucune description'}</span></small></div><div class="line-actions subject-actions"><button type="button" class="ghost" data-edit-sub-field="title" data-subject-id="${esc(s.id)}">Renommer</button><button type="button" class="ghost" data-edit-sub-field="points" data-subject-id="${esc(s.id)}">Barème</button><button type="button" class="ghost" data-edit-sub-field="description" data-subject-id="${esc(s.id)}">Description</button><button type="button" class="ghost danger" data-del-sub="${esc(s.id)}">Supprimer</button></div></div>`).join('');
  const playerRows=state.members.map(m=>`<div class="admin-line"><div><strong>${esc(m.nickname)}</strong><small>${m.role==='admin'?'Administrateur':'Joueur'} · ${esc(m.user_id.slice(0,8))}</small></div><div>${m.user_id!==state.userId?`<button class="ghost" data-role="${m.user_id}">${m.role==='admin'?'Rétrograder':'Promouvoir admin'}</button> <button class="ghost danger" data-kick="${m.user_id}">Retirer</button>`:'<span class="muted">Toi</span>'}</div></div>`).join('');
- mainTemplate(`<div class="sectionhead"><div><h2>${state.tab==='content'?'Contenu':'Administration'}</h2><p>${state.tab==='content'?'Gère les catégories, les sujets et leurs barèmes.':'Gère les accès, les paramètres, les joueurs et les imports.'}</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
- <section class="admin-panel" data-section="admin"><h3>🔗 Partager la partie</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
+ mainTemplate(`<div class="sectionhead"><div><h2>${state.tab==='content'?'Sujets & Catégories':state.tab==='invite'?'Inviter':'Administration'}</h2><p>${state.tab==='content'?'Gère les catégories, les sujets et leurs barèmes.':state.tab==='invite'?'Partage le code pour inviter des joueurs.':'Gère les paramètres, les joueurs et les imports.'}</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
+ <section class="admin-panel" data-section="invite"><h3>🔗 Inviter des joueurs</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
  <section class="admin-panel" data-section="admin"><h3>⚙️ Paramètres de la partie</h3><form id="contestSettings" class="admin-form"><label>Nom</label><input name="name" value="${esc(c.name)}" required minlength="3" maxlength="80"/><label>État</label><select name="status"><option value="draft" ${c.status==='draft'?'selected':''}>Brouillon (inscriptions fermées)</option><option value="open" ${c.status==='open'?'selected':''}>Ouverte (photos et votes actifs)</option><option value="closed" ${c.status==='closed'?'selected':''}>Terminée (lecture seule)</option></select><button class="primary">Enregistrer</button></form><form id="passwordSettings" class="admin-form"><label>Modifier le mot de passe d'invitation</label><input type="password" name="password" placeholder="Vide = aucun mot de passe"/><button class="ghost">Définir / retirer le mot de passe</button></form></section>
  <section class="admin-panel" data-section="admin"><h3>⭐ Règles des votes</h3>
  <p class="muted">Pour chaque sujet, un joueur peut soutenir plusieurs photos différentes, mais jamais la sienne. Une photo ne peut recevoir qu’un vote par joueur. Le bonus de victoire revient au seul cliché premier. En cas d’égalité en tête, les auteurs ex æquo reçoivent le bonus d’égalité défini ci-dessous. Dans les deux cas, deux participants distincts doivent avoir des photos validées et au moins un vote doit être exprimé.</p>
@@ -546,7 +575,7 @@ function renderAdmin(){
  });
  document.querySelectorAll('[data-role]').forEach(b=>b.onclick=async()=>{const m=state.members.find(x=>x.user_id===b.dataset.role);if(!confirm(`Changer le rôle de ${m.nickname} ?`))return;try{await changeMemberRole(c.id,m.user_id,m.role==='admin'?'player':'admin');await fetchData();render();notify('Rôle modifié');}catch(e){notify(e.message,true);}});
  document.querySelectorAll('[data-kick]').forEach(b=>b.onclick=async()=>{const m=state.members.find(x=>x.user_id===b.dataset.kick);if(!confirm(`Retirer ${m.nickname} ? Ses photos et votes seront supprimés définitivement.`))return;try{const paths=state.submissions.filter(s=>s.user_id===m.user_id).map(s=>s.storage_path).filter(Boolean);if(paths.length)await removeMemberPhotos(paths);await removeMember(c.id,m.user_id);await fetchData();render();notify('Joueur retiré');}catch(e){notify('Suppression partielle possible : '+e.message,true);}});
- document.querySelectorAll(`[data-section="${state.tab==='content'?'admin':'content'}"]`).forEach(section=>section.remove());
+ document.querySelectorAll('[data-section]').forEach(section=>{if(section.dataset.section!==state.tab)section.remove();});
 }
 function attachSortable(list,attribute,handleSelector,save){
  if(!list||list.querySelectorAll('['+attribute+']').length<2)return;
@@ -635,11 +664,11 @@ function endPasswordRecovery(){
  const url=new URL(location.href);url.searchParams.delete('reset-password');url.hash='';
  history.replaceState(null,'',url.pathname+url.search);
 }
-async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='hunt';render();}
+async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='rank';render();}
 function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
  <h2>Rejoindre une partie</h2><form id="join"><label>Code de partie</label><input name="code" required maxlength="10" placeholder="Ex : A1B2C3D4E5"/><label>Mot de passe (facultatif)</label><input name="password" type="password"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><button class="primary wide">Rejoindre</button></form>
  <h2>Créer une partie</h2><form id="create"><label>Nom du concours</label><input name="name" required minlength="3" maxlength="80" placeholder="Nouvel An 2027"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><label>Mot de passe d'invitation (facultatif, 6 caractères minimum)</label><input name="password" type="password"/><button class="primary wide">Créer et devenir administrateur</button></form><button id="logoutLobby" class="ghost wide">Se déconnecter</button></div>`;
- app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{state.contest=state.contests.find(c=>c.id===b.dataset.open);await fetchData();state.tab='hunt';state.category='all';render();}catch(e){notify(e.message,true);}});
+ app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{state.contest=state.contests.find(c=>c.id===b.dataset.open);await fetchData();state.tab='rank';state.category='all';render();}catch(e){notify(e.message,true);}});
  app.querySelector('#join').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const id=await joinByCode(f.code.value,f.password.value,f.nickname.value);await getAllContests();state.contest=state.contests.find(c=>c.id===id);if(!state.contest)throw Error('Partie jointe mais non visible : actualise.');await fetchData();render();}catch(e){notify(e.message,true);}};
  app.querySelector('#create').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const created=await createContest(f.elements.namedItem('name').value,f.nickname.value,f.password.value);await getAllContests();state.contest=state.contests.find(c=>c.id===created.id);if(!state.contest)throw Error('Partie créée mais non visible : actualise.');await fetchData();state.tab='admin';state.category='all';render();notify('Partie créée ! Ouvre-la aux joueurs quand elle sera prête.');}catch(e){notify(e.message,true);}};
  app.querySelector('#logoutLobby').onclick=async()=>{stopLiveSync();await signOut();state.session=null;render();};
