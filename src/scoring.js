@@ -11,13 +11,20 @@ export function calculateScores({subjects, submissions, votes, members, contest}
   const bonuses = new Map();
   for (const subject of subjects) {
     const group = eligible.filter(s => s.subject_id === subject.id);
+    // La sélection manuelle de l'admin prime sur les votes. Le joueur doit
+    // encore avoir au moins une photo acceptée à la clôture.
+    if (subject.bonus_winner_user_id) {
+      const winner = group.find(s => s.user_id === subject.bonus_winner_user_id);
+      if (winner && finalized) bonuses.set(winner.id, subject.bonus_override_points == null ? bonusPoints : Number(subject.bonus_override_points));
+      continue;
+    }
     if (new Set(group.map(s => s.user_id)).size < 2) continue;
     const best = Math.max(0, ...group.map(s => counts.get(s.id) || 0));
     if (!best) continue;
     const winners = group.filter(s => counts.get(s.id) === best);
     // Si plusieurs photos sont premières à égalité, leurs auteurs reçoivent le bonus d'égalité.
     // Un sujet ne doit rapporter qu'un seul bonus par joueur, même s'il a plusieurs photos ex aequo.
-    const awarded = winners.length === 1 ? bonusPoints : tieBonusPoints;
+    const awarded = winners.length === 1 ? (subject.bonus_override_points == null ? bonusPoints : Number(subject.bonus_override_points)) : tieBonusPoints;
     for (const winner of winners) bonuses.set(winner.id, awarded);
   }
   return members.map(member => {

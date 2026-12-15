@@ -1,4 +1,4 @@
-import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission,requestPasswordReset,updatePassword,updateAccountEmail,updateAccountNickname} from './api.js';
+import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadContest,uploadPhoto,votePhoto,removeVote,signedPhoto,removeSubmission,signUp,createContest,joinByCode,saveContest,createSubject,updateSubject,deleteSubject,changeMemberRole,removeMember,setContestPassword,rotateContestCode,removeMemberPhotos,importSubjects,createCategory,updateCategory,deleteCategory,reorderCategories,reorderSubjects,reviewSubmission,requestPasswordReset,updatePassword,updateAccountEmail,updateAccountNickname,setSubjectBonus} from './api.js';
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
@@ -89,7 +89,7 @@ function mainTemplate(content){
  const adminTabs=['review','content','admin','invite'];const inAdmin=isAdmin()&&adminTabs.includes(state.tab);
  const primaryTabs=[['rank','Classement'],['hunt','Ma chasse'],['gallery','Galerie'],...(isAdmin()?[['manage','Gérer la partie']]:[])];
  const secondaryTabs=[['review','Validation des photos'],['content','Sujets & Catégories'],['admin','Administration'],['invite','Inviter']];
- app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>${esc(state.contest.name)}</strong></div></div><div class="right"><button type="button" class="header-link" id="goHome" title="Accueil et choix de partie">⌂ <span>Accueil</span></button><button type="button" class="header-link" id="goAccount" title="Gérer mon compte">◉ <span>Mon compte</span></button><button class="small-icon" id="reload" title="Actualiser">↻</button></div></header>
+ app.innerHTML=`<div class="shell"><header class="topbar"><div class="brand"><div class="brand-icon">📷</div><div><div class="eyebrow">CHASSE PHOTO</div><strong>${esc(state.contest.name)}</strong></div></div><div class="right"><button type="button" class="header-link" id="goHome" title="Accueil et choix de partie">⌂ <span>Accueil</span></button><button type="button" class="header-link" id="goAccount" title="Gérer mon compte">◉ <span>Mon compte</span></button><span class="pill ${state.demo?'':'live'}">${state.demo?'MODE DÉMO':'EN LIGNE'}</span><button class="small-icon" id="reload" title="Actualiser">↻</button></div></header>
  <section class="hero"><div><div class="eyebrow">MON TABLEAU DE BORD</div><h1>À toi de jouer <span>✦</span></h1><p>${state.contest.status==='closed'?'Partie terminée : les bonus de votes sont inclus dans le classement final.':'Partie en cours : le classement affiche uniquement les points des trouvailles validées.'}</p></div><div class="hero-score"><span>MON SCORE ${state.contest.status==='closed'?'FINAL':'PROVISOIRE'}</span><strong>${me?.score??0} <small>/ ${max}${state.contest.status==='closed'?' + bonus':''}</small></strong><div>${found.size} / ${state.subjects.length} sujets trouvés</div></div></section>
  <nav class="tabs" aria-label="Navigation principale">${primaryTabs.map(([t,l])=>`<button data-tab="${t}" class="${(t==='manage'?inAdmin:state.tab===t)?'active':''}"><span>${icon(t)}</span> ${l}</button>`).join('')}</nav>
  ${inAdmin?`<nav class="admin-subtabs" aria-label="Gestion de la partie">${secondaryTabs.map(([t,l])=>`<button data-tab="${t}" class="${state.tab===t?'active':''}">${l}${t==='review'?` <span class="pending-counter">${state.submissions.filter(s=>s.status==='pending').length}</span>`:''}</button>`).join('')}</nav>`:''}
@@ -444,7 +444,7 @@ function renderAdmin(){
  const c=state.contest, code=c.join_code||'Partie ancienne — pas de code court',total=state.subjects.reduce((n,s)=>n+s.points,0);
  const selectedCategory=state.categories.find(x=>x.slug===state.adminSelectedCategory);
  const selectedSubjects=selectedCategory?state.subjects.filter(s=>s.category===selectedCategory.slug):[];
- const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row subject-admin-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details subject-display"><strong>${esc(s.title)}</strong><small>${pointBadge(s.points)} <span class="subject-description">${s.description?'· '+esc(s.description):''}</span></small></div><div class="line-actions subject-actions"><button type="button" class="ghost" data-edit-sub-field="title" data-subject-id="${esc(s.id)}">Renommer</button><button type="button" class="ghost" data-edit-sub-field="points" data-subject-id="${esc(s.id)}">Barème</button><button type="button" class="ghost" data-edit-sub-field="description" data-subject-id="${esc(s.id)}">Description</button><button type="button" class="ghost danger" data-del-sub="${esc(s.id)}">Supprimer</button></div></div>`).join('');
+ const subjectRows=selectedSubjects.map(s=>`<div class="admin-line sortable-row subject-admin-row" data-sub-row="${esc(s.id)}"><button type="button" class="drag-handle" data-drag-sub aria-label="Déplacer ${esc(s.title)}" title="Glisser pour déplacer">☰</button><div class="row-details subject-display"><strong>${esc(s.title)}</strong><small>${pointBadge(s.points)} <span class="subject-description">${s.description?'· '+esc(s.description):'· Aucune description'}</span> <span class="subject-bonus-hint">· Bonus : ${s.bonus_override_points==null?'général':esc(String(s.bonus_override_points))+' pt(s)'}${s.bonus_winner_user_id?' · 🏆 '+esc(state.members.find(m=>m.user_id===s.bonus_winner_user_id)?.nickname||'Joueur désigné'):''}</span></small></div><div class="line-actions subject-actions"><button type="button" class="ghost" data-edit-sub-field="title" data-subject-id="${esc(s.id)}">Renommer</button><button type="button" class="ghost" data-edit-sub-field="points" data-subject-id="${esc(s.id)}">Barème</button><button type="button" class="ghost" data-edit-sub-field="description" data-subject-id="${esc(s.id)}">Description</button><button type="button" class="ghost" data-bonus-sub="${esc(s.id)}">Bonus</button><button type="button" class="ghost" data-winner-sub="${esc(s.id)}">Gagnant</button><button type="button" class="ghost danger" data-del-sub="${esc(s.id)}">Supprimer</button></div></div>`).join('');
  const playerRows=state.members.map(m=>`<div class="admin-line"><div><strong>${esc(m.nickname)}</strong><small>${m.role==='admin'?'Administrateur':'Joueur'} · ${esc(m.user_id.slice(0,8))}</small></div><div>${m.user_id!==state.userId?`<button class="ghost" data-role="${m.user_id}">${m.role==='admin'?'Rétrograder':'Promouvoir admin'}</button> <button class="ghost danger" data-kick="${m.user_id}">Retirer</button>`:'<span class="muted">Toi</span>'}</div></div>`).join('');
  mainTemplate(`<div class="sectionhead"><div><h2>${state.tab==='content'?'Sujets & Catégories':state.tab==='invite'?'Inviter':'Administration'}</h2><p>${state.tab==='content'?'Gère les catégories, les sujets et leurs barèmes.':state.tab==='invite'?'Partage le code pour inviter des joueurs.':'Gère les paramètres, les joueurs et les imports.'}</p></div><span class="count">${state.subjects.length} sujets · ${total} pts</span></div>
  <section class="admin-panel" data-section="invite"><h3>🔗 Inviter des joueurs</h3><div class="share-code">${esc(code)} <button id="copyCode" class="ghost">Copier</button></div><p class="muted">Le code permet de trouver la partie. Le mot de passe facultatif est à communiquer séparément. La partie doit être <b>ouverte</b> pour accueillir des joueurs.</p><button class="ghost" id="rotateCode">Générer un nouveau code</button></section>
@@ -586,6 +586,55 @@ function renderAdmin(){
    }catch(e){save.disabled=false;notify(e.message,true);}};
  }
  document.querySelector('#importCsv').onclick=async()=>{const file=document.querySelector('#csvImport').files[0];if(!file)return notify('Choisis un CSV.',true);try{const input=await file.text();const lines=input.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());const separator=(lines[0].includes(';')?';':',');const parse=line=>{const out=[];let current='',quote=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(quote&&line[i+1]==='"'){current+='"';i++;}else quote=!quote;}else if(ch===separator&&!quote){out.push(current.trim());current='';}else current+=ch;}out.push(current.trim());return out;};const header=parse(lines.shift()).map(x=>x.toLowerCase());const required=['category','title','points'];if(!required.every(x=>header.includes(x)))throw Error('En-têtes attendus : category;title;points;description');const items=lines.map((line,i)=>{const a=parse(line);const get=key=>a[header.indexOf(key)]||'';const rawCategory=get('category').trim(),matchingCategory=state.categories.find(c=>c.slug===rawCategory.toLowerCase()||c.name.toLowerCase()===rawCategory.toLowerCase()),category=matchingCategory?.slug,points=Number(get('points')),title=get('title');if(!matchingCategory||!title||!Number.isInteger(points)||points<1||points>5)throw Error('Ligne '+(i+2)+' invalide');return {contest_id:c.id,category,title,points,description:get('description'),sort_order:state.subjects.length+i};});if(!items.length)throw Error('Aucun sujet trouvé');if(!confirm(`Importer ${items.length} sujets ? Les intitulés déjà présents seront refusés.`))return;await importSubjects(items);await fetchData();render();notify(items.length+' sujets importés');}catch(e){notify(e.message,true);}};
+ // Bonus de sujet et attribution manuelle : panneaux en ligne, indépendants du formulaire d'ajout.
+ document.querySelectorAll('[data-bonus-sub],[data-winner-sub]').forEach(button=>button.onclick=()=>{
+   const s=state.subjects.find(x=>x.id===(button.dataset.bonusSub||button.dataset.winnerSub));
+   const row=button.closest('[data-sub-row]');
+   const display=row?.querySelector('.subject-display');
+   if(!s||!row||!display)return;
+   document.querySelector('[data-cancel-subject-bonus]')?.click();
+   const original=display,editor=document.createElement('form');
+   editor.className='subject-inline-editor row-details';
+   const manual=button.hasAttribute('data-winner-sub');
+   const eligibleIds=new Set(state.submissions.filter(x=>x.subject_id===s.id&&x.status==='accepted').map(x=>x.user_id));
+   const players=state.members.filter(m=>eligibleIds.has(m.user_id));
+   if(manual){
+     const label=document.createElement('label');label.textContent='Bénéficiaire du bonus (prioritaire sur les votes)';
+     const select=document.createElement('select');select.name='winner';
+     select.innerHTML='<option value="">Automatique selon les votes</option>';
+     for(const m of players){const opt=document.createElement('option');opt.value=m.user_id;opt.textContent=m.nickname;select.append(opt);}
+     select.value=s.bonus_winner_user_id||'';
+     label.append(select);editor.append(label);
+     if(!players.length){const note=document.createElement('p');note.className='muted';note.textContent='Aucun joueur avec une photo validée pour ce sujet. Valide une photo avant de désigner son auteur.';editor.append(note);}
+   }else{
+     const label=document.createElement('label');label.textContent='Bonus du sujet : 0 à 10 points';
+     const select=document.createElement('select');select.name='points';
+     select.innerHTML='<option value="">Utiliser le bonus général ('+voteBonus()+' pts)</option>';
+     for(let n=0;n<=10;n++){const opt=document.createElement('option');opt.value=String(n);opt.textContent=n+' point'+(n>1?'s':'');select.append(opt);}
+     select.value=s.bonus_override_points==null?'':String(s.bonus_override_points);
+     label.append(select);editor.append(label);
+     const note=document.createElement('p');note.className='muted';note.textContent='Ce montant remplace le bonus de victoire pour ce sujet ; en cas d’égalité sans gagnant manuel, le bonus d’égalité général reste applicable.';editor.append(note);
+   }
+   const buttons=document.createElement('div');buttons.className='inline-rename-actions';
+   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='Enregistrer';
+   const cancel=document.createElement('button');cancel.type='button';cancel.className='ghost';cancel.textContent='Annuler';cancel.dataset.cancelSubjectBonus='';
+   buttons.append(save,cancel);editor.append(buttons);
+   const actions=[...row.querySelectorAll('.subject-actions button')];
+   const restore=()=>{if(editor.isConnected)editor.replaceWith(original);actions.forEach(b=>b.disabled=false);};
+   cancel.onclick=restore;
+   editor.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();restore();}});
+   editor.onsubmit=async e=>{
+     e.preventDefault();save.disabled=true;
+     const points=manual?s.bonus_override_points:(editor.elements.namedItem('points').value===''?null:Number(editor.elements.namedItem('points').value));
+     const winner=manual?(editor.elements.namedItem('winner').value||null):s.bonus_winner_user_id;
+     try{
+       if(state.demo){s.bonus_override_points=points;s.bonus_winner_user_id=winner;}
+       else await setSubjectBonus(c.id,s.id,points,winner);
+       if(!state.demo)await fetchData();render();notify('Bonus du sujet mis à jour');
+     }catch(error){save.disabled=false;notify(error.message,true);}
+   };
+   original.replaceWith(editor);actions.forEach(b=>b.disabled=true);editor.querySelector('select')?.focus();
+ });
  // Édition ponctuelle directement dans la ligne : le formulaire du bas ne sert qu'à créer.
  document.querySelectorAll('[data-edit-sub-field]').forEach(button=>button.onclick=()=>{
    const fieldName=button.dataset.editSubField;
