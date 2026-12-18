@@ -234,3 +234,8 @@
  border-radius:12px;background:#23364d;color:#fff;font-size:31px;line-height:1;cursor:pointer}
 .photo-lightbox-close:hover,.photo-lightbox-close:focus-visible{background:#355674;outline:2px solid #a6d9ff;outline-offset:2px}
 @media (max-width:600px){.photo-lightbox{padding:62px 10px 24px}.photo-lightbox-image{max-height:calc(100dvh - 155px)}.photo-lightbox-close{top:9px;right:10px}}
+
+/* Rôle des membres dans Administration */
+.role-picker-label{display:inline-flex;align-items:center;gap:.45rem;color:var(--muted,#aebdd0);font-size:.875rem}
+.role-picker{max-width:12rem;min-height:2.4rem;cursor:pointer}
+@media (max-width:620px){.role-picker-label{font-size:.8rem}.role-picker{max-width:10rem}}
