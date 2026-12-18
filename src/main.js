@@ -2,6 +2,7 @@ import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadCon
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
+
 const app=document.querySelector('#app');
 // Marqueur conservé pendant le retour depuis le lien Supabase (avant toute navigation).
 let passwordRecovery= new URLSearchParams(location.search).get('reset-password')==='1';
