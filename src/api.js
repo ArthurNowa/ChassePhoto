@@ -37,6 +37,11 @@ export async function importSubjects(subjects){return unwrap(await db.from('subj
 export async function createSubject(subject){return unwrap(await db.from('subjects').insert(subject).select().single());}
 export async function updateSubject(id,changes){return unwrap(await db.from('subjects').update(changes).eq('id',id).select().single());}
 export async function deleteSubject(id){return unwrap(await db.from('subjects').delete().eq('id',id));}
+// Un seul RPC sécurisé pour le montant individuel et le gagnant choisi par l’admin.
+export async function setSubjectBonus(contestId,subjectId,points,winnerUserId){
+  return unwrap(await db.rpc('admin_set_subject_bonus',{p_contest_id:contestId,p_subject_id:subjectId,p_bonus_points:points,p_winner_user_id:winnerUserId}));
+}
+
 export async function changeMemberRole(contestId,userId,role){return unwrap(await db.rpc('admin_set_member_role',{p_contest_id:contestId,p_user_id:userId,p_role:role}));}
 export async function removeMember(contestId,userId){return unwrap(await db.rpc('admin_remove_member',{p_contest_id:contestId,p_user_id:userId}));}
 export async function setContestPassword(contestId,password){return unwrap(await db.rpc('admin_set_password',{p_contest_id:contestId,p_password:password}));}
@@ -46,7 +51,7 @@ export async function removeMemberPhotos(paths){if(!paths.length)return;return u
 export async function loadContest(contestId){
   const [categories,subjects,members,submissions,votes]=await Promise.all([
      db.from('categories').select('contest_id,slug,name,emoji,sort_order').eq('contest_id',contestId).order('sort_order').order('name'),
-    db.from('subjects').select('id,contest_id,category,title,points,description,sort_order').eq('contest_id',contestId).order('sort_order'),
+    db.from('subjects').select('id,contest_id,category,title,points,description,sort_order,bonus_override_points,bonus_winner_user_id').eq('contest_id',contestId).order('sort_order'),
     db.from('memberships').select('user_id,nickname,role').eq('contest_id',contestId),
     db.from('submissions').select('id,contest_id,subject_id,user_id,storage_path,status,created_at').eq('contest_id',contestId).order('created_at',{ascending:false}),
     db.from('votes').select('id,contest_id,subject_id,submission_id,voter_id').eq('contest_id',contestId)
