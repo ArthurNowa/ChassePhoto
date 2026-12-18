@@ -2,7 +2,6 @@ import {configured,db,getSession,signIn,signOut,joinContest,loadContests,loadCon
 import {calculateScores,votesFor} from './scoring.js';
 import {demoContest,demoSubjects,demoMembers,demoSubmissions} from './demo.js';
 
-
 const app=document.querySelector('#app');
 // Marqueur conservé pendant le retour depuis le lien Supabase (avant toute navigation).
 let passwordRecovery= new URLSearchParams(location.search).get('reset-password')==='1';
@@ -52,6 +51,58 @@ const ownFound=()=>new Set(state.submissions.filter(s=>s.user_id===state.userId&
 const ownPrimaryPhoto=id=>state.submissions.filter(s=>s.subject_id===id&&s.user_id===state.userId)
  .sort((a,b)=>({accepted:0,pending:1,rejected:2}[a.status]??3)-({accepted:0,pending:1,rejected:2}[b.status]??3)||new Date(b.created_at)-new Date(a.created_at))[0]||null;
 const photoSrc=s=>s?(state.images[s.id]||s.image_url||''):'';
+// Agrandissement des photos : le composant est indépendant des re-rendus de l'application.
+// La source provient exclusivement des images déjà accessibles à l'utilisateur.
+let activeLightbox=null;
+function closePhotoLightbox(){
+ if(!activeLightbox)return;
+ const {element,previousFocus}=activeLightbox;
+ element.remove();activeLightbox=null;
+ document.body.classList.remove('photo-lightbox-open');
+ if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+}
+function openPhotoLightbox(submissionId){
+ const submission=state.submissions.find(s=>String(s.id)===String(submissionId));
+ if(!submission)return;
+ // Ne pas révéler les photos non validées à d'autres utilisateurs.
+ if(submission.status!=='accepted' && submission.user_id!==state.userId && !isAdmin())return;
+ const src=photoSrc(submission);
+ if(!src){notify('La photo est encore en cours de chargement.',true);return;}
+ closePhotoLightbox();
+ const subject=state.subjects.find(s=>s.id===submission.subject_id);
+ const member=state.members.find(m=>m.user_id===submission.user_id);
+ const title=subject?.title||'Photo du concours';
+ const overlay=document.createElement('div');overlay.className='photo-lightbox';
+ overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
+ overlay.setAttribute('aria-label','Photo agrandie : '+title);
+ const image=document.createElement('img');image.className='photo-lightbox-image';image.src=src;
+ image.alt='Photo de '+title;
+ const close=document.createElement('button');close.type='button';close.className='photo-lightbox-close';
+ close.setAttribute('aria-label','Fermer la photo agrandie');close.textContent='×';
+ const caption=document.createElement('div');caption.className='photo-lightbox-caption';
+ const name=document.createElement('strong');name.textContent=title;
+ const who=document.createElement('span');who.textContent=' · '+(member?.nickname||'Participant');
+ caption.append(name,who);overlay.append(close,image,caption);
+ overlay.addEventListener('click',event=>{if(event.target===overlay)closePhotoLightbox();});
+ close.addEventListener('click',closePhotoLightbox);
+ const previousFocus=document.activeElement;
+ activeLightbox={element:overlay,previousFocus};document.body.append(overlay);
+ document.body.classList.add('photo-lightbox-open');close.focus({preventScroll:true});
+}
+// Délégation : reste active même quand la chasse/galerie se rechargent via Realtime.
+document.addEventListener('click',event=>{
+ const trigger=event.target.closest?.('[data-photo-zoom]');
+ if(trigger){event.preventDefault();openPhotoLightbox(trigger.dataset.photoZoom);}
+});
+document.addEventListener('keydown',event=>{
+ if(!activeLightbox)return;
+ if(event.key==='Escape'){event.preventDefault();closePhotoLightbox();}
+ if(event.key==='Tab'){
+  // La croix est le seul contrôle focusable du visualiseur.
+  event.preventDefault();activeLightbox.element.querySelector('.photo-lightbox-close')?.focus();
+ }
+});
+
 const ownSubjectStatus=(id)=>{
  const own=state.submissions.filter(s=>s.user_id===state.userId&&s.subject_id===id);
  if(own.some(s=>s.status==='accepted'))return 'accepted';
@@ -190,7 +241,7 @@ function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);
  return `<div class="overlay" id="overlay"><section class="dialog" role="dialog" aria-modal="true"><button class="close" id="close" aria-label="Fermer">×</button><div class="eyebrow">${esc(categoryLabel(subject.category))} · ${pointBadge(subject.points)}</div><h2>${esc(subject.title)}</h2><p>${esc(subject.description||'Publie une photo prise pendant le concours.')}</p><div class="note">${ownSubjectStatus(subject.id)==='accepted'?'✓ Sujet trouvé et points crédités. Les photos supplémentaires ne donnent pas de points de trouvaille en plus.':'Les points sont crédités uniquement après validation par un administrateur.'}</div>
  ${photoUploadBlockReason()?`<p class="note" role="status">⚠️ ${esc(photoUploadBlockReason())}</p>`:''}
  <label for="photo" class="uploadlabel">📸 Choisir une photo</label><input id="photo" type="file" accept="image/*" ${photoUploadBlockReason()?'disabled':''}/><button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
- <div class="subhead">Mes photos (${own.length})</div>${own.length?`<div class="my-photo-grid">${[...own].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(s=>`<article class="my-photo-card"><div class="my-photo-preview">${photoSrc(s)?`<img loading="lazy" src="${esc(photoSrc(s))}" alt="Ma photo pour ${esc(subject.title)}"/>`:'<div class="placeholder-photo">📷<small>Chargement…</small></div>'}</div><div class="my-photo-info">${statusBadge(s.status)}<span class="muted">${new Date(s.created_at).toLocaleDateString('fr-FR')}</span><button data-delete="${esc(s.id)}" class="ghost">Supprimer</button></div></article>`).join('')}</div>`:'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
+ <div class="subhead">Mes photos (${own.length})</div>${own.length?`<div class="my-photo-grid">${[...own].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(s=>`<article class="my-photo-card"><div class="my-photo-preview">${photoSrc(s)?`<button type="button" class="photo-zoom-trigger" data-photo-zoom="${esc(s.id)}" title="Agrandir cette photo" aria-label="Agrandir ma photo pour ${esc(subject.title)}"><img loading="lazy" src="${esc(photoSrc(s))}" alt="Ma photo pour ${esc(subject.title)}"/></button>`:'<div class="placeholder-photo">📷<small>Chargement…</small></div>'}</div><div class="my-photo-info">${statusBadge(s.status)}<span class="muted">${new Date(s.created_at).toLocaleDateString('fr-FR')}</span><button data-delete="${esc(s.id)}" class="ghost">Supprimer</button></div></article>`).join('')}</div>`:'<p class="muted">Aucune photo envoyée.</p>'}</section></div>`;}
 function attachDetail(){const dialog=app.querySelector('#overlay');if(!dialog)return;app.querySelector('#close').onclick=()=>{state.detail=null;render();};dialog.onclick=e=>{if(e.target===dialog){state.detail=null;render();}};
  const file=app.querySelector('#photo'),send=app.querySelector('#submitPhoto');file.onchange=()=>send.disabled=!file.files.length||Boolean(photoUploadBlockReason());
  send.onclick=async()=>{if(!file.files.length)return;const blocked=photoUploadBlockReason();if(blocked){notify(blocked,true);return;}if(state.busy)return;state.busy=true;send.disabled=true;send.textContent='Envoi...';
@@ -207,7 +258,7 @@ function galleryCard(s){
  const limit=voteLimit(),used=state.votes.filter(v=>v.subject_id===s.subject_id&&v.voter_id===state.userId).length;
  const blocked=own||(!selected&&used>=limit);
  const title=own?'Impossible de voter pour sa propre photo':blocked?`Tu as utilisé tes ${limit} vote(s) pour ce sujet`:selected?'Retirer mon vote':'Voter pour cette photo';
- return `<div class="photo-card"><div class="photo-box">${state.images[s.id]||s.image_url?`<img loading="lazy" src="${esc(state.images[s.id]||s.image_url)}" alt="Photo participante"/>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" aria-pressed="${selected}" title="${esc(title)}" ${blocked?'disabled':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;
+ return `<div class="photo-card"><div class="photo-box">${photoSrc(s)?`<button type="button" class="photo-zoom-trigger" data-photo-zoom="${esc(s.id)}" title="Agrandir cette photo" aria-label="Agrandir la photo de ${esc(member?.nickname||'Participant')}"><img loading="lazy" src="${esc(photoSrc(s))}" alt="Photo participante"/></button>`:'<div class="placeholder-photo">📷<small>Image en chargement</small></div>'}</div><div class="photo-meta"><span>${esc(member?.nickname||'Participant')}</span><button class="vote ${selected?'selected':''}" data-vote="${s.id}" aria-pressed="${selected}" title="${esc(title)}" ${blocked?'disabled':''}>⭐ ${votesFor(s.id,state.votes)}</button></div></div>`;
 }
 function renderGallery(){
  const valid=state.submissions.filter(s=>s.status==='accepted');
@@ -318,7 +369,7 @@ function renderPhotoReview(){
   const player=state.members.find(m=>m.user_id===s.user_id);
   const pic=state.images[s.id]||s.image_url;
   return `<article class="review-card" data-review-id="${esc(s.id)}">
-   <div class="review-photo">${pic?`<img src="${esc(pic)}" loading="lazy" alt="Photo proposée pour ${esc(subject?.title||'un sujet')}"/>`:'<div class="placeholder-photo">📷<small>Chargement de la photo…</small></div>'}</div>
+   <div class="review-photo">${pic?`<button type="button" class="photo-zoom-trigger" data-photo-zoom="${esc(s.id)}" title="Agrandir pour examiner la photo" aria-label="Agrandir la photo proposée pour ${esc(subject?.title||'un sujet')}"><img src="${esc(pic)}" loading="lazy" alt="Photo proposée pour ${esc(subject?.title||'un sujet')}"/></button>`:'<div class="placeholder-photo">📷<small>Chargement de la photo…</small></div>'}</div>
    <div class="review-info"><h3>${esc(subject?.title||'Sujet supprimé')} ${subject?pointBadge(subject.points):''}</h3>
     <div><strong>Joueur :</strong> ${esc(player?.nickname||'Participant')}</div>
     <div><strong>Envoyée :</strong> ${new Date(s.created_at).toLocaleString('fr-FR')}</div>
@@ -817,7 +868,7 @@ function endPasswordRecovery(){
 async function openLoggedIn(){stopLiveSync();state.session=await getSession();state.userId=state.session?.user?.id;await getAllContests();state.contest=null;state.tab='rank';render();}
 function renderLobby(){app.innerHTML=`<div class="authbox lobby"><div class="brand-icon">📷</div><button type="button" class="ghost" id="lobbyAccount">◉ Mon compte</button><h1>Mes parties</h1><p>Rejoins une partie existante ou crée ton propre concours photo.</p><div class="contests">${state.contests.map(c=>`<button data-open="${c.id}" class="contest-option">${esc(c.name)} · ${esc(c.status)}</button>`).join('')||'<p class="muted">Tu ne participes encore à aucune partie.</p>'}</div>
  <h2>Rejoindre une partie</h2><form id="join"><label>Code de partie</label><input name="code" required maxlength="10" placeholder="Ex : A1B2C3D4E5"/><label>Mot de passe (facultatif)</label><input name="password" type="password"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><button class="primary wide">Rejoindre</button></form>
- <h2>Créer une partie</h2><form id="create"><label>Nom du concours</label><input name="name" required minlength="3" maxlength="80" placeholder="Chasse photo Vacances"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><label>Mot de passe d'invitation (facultatif, 6 caractères minimum)</label><input name="password" type="password"/><button class="primary wide">Créer et devenir administrateur</button></form><button id="logoutLobby" class="ghost wide">Se déconnecter</button></div>`;
+ <h2>Créer une partie</h2><form id="create"><label>Nom du concours</label><input name="name" required minlength="3" maxlength="80" placeholder="Nouvel An 2027"/><label>Ton pseudo</label><input name="nickname" required minlength="2" maxlength="30"/><label>Mot de passe d'invitation (facultatif, 6 caractères minimum)</label><input name="password" type="password"/><button class="primary wide">Créer et devenir administrateur</button></form><button id="logoutLobby" class="ghost wide">Se déconnecter</button></div>`;
  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{try{state.contest=state.contests.find(c=>c.id===b.dataset.open);await fetchData();state.tab='rank';state.category='all';render();}catch(e){notify(e.message,true);}});
  app.querySelector('#join').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const id=await joinByCode(f.code.value,f.password.value,f.nickname.value);await getAllContests();state.contest=state.contests.find(c=>c.id===id);if(!state.contest)throw Error('Partie jointe mais non visible : actualise.');await fetchData();render();}catch(e){notify(e.message,true);}};
  app.querySelector('#create').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const created=await createContest(f.elements.namedItem('name').value,f.nickname.value,f.password.value);await getAllContests();state.contest=state.contests.find(c=>c.id===created.id);if(!state.contest)throw Error('Partie créée mais non visible : actualise.');await fetchData();state.tab='admin';state.category='all';render();notify('Partie créée ! Ouvre-la aux joueurs quand elle sera prête.');}catch(e){notify(e.message,true);}};
