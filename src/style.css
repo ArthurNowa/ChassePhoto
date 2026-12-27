@@ -212,3 +212,42 @@
 .sortable-row .line-actions{gap:5px}
 @media(max-width:600px){.sortable-row .line-actions{width:auto;flex:0 0 100%;padding-left:47px;justify-content:flex-start}.icon-action{width:40px;height:40px;min-width:40px}}
 @media(hover:none){.icon-action{width:42px;height:42px;min-width:42px}}
+
+
+/* v13 — Visualiseur grand format des photos (galerie, chasse et validation) */
+.photo-zoom-trigger{display:block;width:100%;height:100%;padding:0;margin:0;border:0;
+ background:transparent;cursor:zoom-in;color:inherit;line-height:0;overflow:hidden}
+.photo-zoom-trigger img{display:block;width:100%;height:100%;object-fit:inherit}
+.photo-zoom-trigger:hover img{filter:brightness(1.09)}
+.photo-zoom-trigger:focus-visible{outline:3px solid #9edbff;outline-offset:-3px}
+.photo-lightbox-open{overflow:hidden}
+.photo-lightbox{position:fixed;inset:0;z-index:1000;background:rgba(4,9,20,.96);
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+ padding:56px 18px 22px;box-sizing:border-box;cursor:zoom-out}
+.photo-lightbox-image{display:block;max-width:100%;max-height:calc(100dvh - 138px);
+ width:auto;height:auto;object-fit:contain;cursor:default;border-radius:4px}
+.photo-lightbox-caption{max-width:min(900px,100%);color:#eaf3ff;font-size:13px;
+ text-align:center;line-height:1.5;overflow-wrap:anywhere;cursor:default}
+.photo-lightbox-caption span{color:#b6cadd}
+.photo-lightbox-close{position:absolute;top:14px;right:18px;display:grid;place-items:center;
+ min-width:44px;min-height:44px;padding:0 10px;border:1px solid #849fbd;
+ border-radius:12px;background:#23364d;color:#fff;font-size:31px;line-height:1;cursor:pointer}
+.photo-lightbox-close:hover,.photo-lightbox-close:focus-visible{background:#355674;outline:2px solid #a6d9ff;outline-offset:2px}
+@media (max-width:600px){.photo-lightbox{padding:62px 10px 24px}.photo-lightbox-image{max-height:calc(100dvh - 155px)}.photo-lightbox-close{top:9px;right:10px}}
+
+/* Rôle des membres dans Administration */
+.role-picker-label{display:inline-flex;align-items:center;gap:.45rem;color:var(--muted,#aebdd0);font-size:.875rem}
+.role-picker{max-width:12rem;min-height:2.4rem;cursor:pointer}
+@media (max-width:620px){.role-picker-label{font-size:.8rem}.role-picker{max-width:10rem}}
+
+/* Sélection de photos sur mobile : accès aux fichiers et à la caméra séparés. */
+.photo-source-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.photo-source-actions button{min-height:48px;white-space:normal;text-align:center;padding:11px 9px}
+.visually-hidden-file{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)}
+.selected-photo-preview:not([hidden]){display:flex;align-items:center;gap:12px;padding:10px;margin:12px 0;background:#21354e;border:1px solid #476382;border-radius:12px}
+.selected-photo-preview[hidden]{display:none!important}
+.selected-photo-preview img{width:65px;height:65px;object-fit:cover;border-radius:8px;flex-shrink:0}
+.selected-photo-preview div{min-width:0;display:grid;gap:4px}
+.selected-photo-preview strong{font-size:12px;overflow-wrap:anywhere}
+.selected-photo-preview small{color:#a7bbd2;font-size:11px}
+@media(max-width:430px){.photo-source-actions{grid-template-columns:1fr}}
