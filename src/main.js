@@ -247,7 +247,7 @@ function detailHtml(){const subject=state.subjects.find(s=>s.id===state.detail);
    <button id="chooseExistingPhoto" type="button" class="ghost" ${photoUploadBlockReason()?'disabled':''}>🖼️ Choisir une photo existante</button>
    <button id="takeNewPhoto" type="button" class="ghost" ${photoUploadBlockReason()?'disabled':''}>📷 Prendre une photo</button>
  </div>
- <input id="photo" class="visually-hidden-file" type="file" accept="image/*" aria-label="Choisir une photo existante" ${photoUploadBlockReason()?'disabled':''}/>
+ <input id="photo" class="visually-hidden-file" type="file" accept="image/*" aria-label="Choisir une photo existante" ${photoUploadBlockReason()?'disabled':''} multiple/>
  <input id="photoCamera" class="visually-hidden-file" type="file" accept="image/*" capture="environment" aria-label="Prendre une nouvelle photo" ${photoUploadBlockReason()?'disabled':''}/>
  <div id="selectedPhotoPreview" class="selected-photo-preview" hidden><img id="selectedPhotoImage" alt="Aperçu de la photo sélectionnée"/><div><strong id="selectedPhotoName"></strong><small>Photo prête à être envoyée</small></div></div>
  <button id="submitPhoto" class="primary wide" disabled>Envoyer la photo</button>
